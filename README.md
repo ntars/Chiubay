@@ -6,14 +6,14 @@
 
 研究在一台个人电脑上完成：不用任何现成框架，也不加载任何预训练模型。想做的不是「更大的模型」，而是让智能从一张白纸开始，靠长期相处自己长出结构；做不出来就写清为什么做不出来，撤回的结论也留在仓库里。
 
-**仓库描述**：`玖白：由个人长期推进的 AGI 通用智能研究——不使用现成模型、不依赖预训练，从最底层的数学运算到训练循环全部自行编写，如孩童般逐步自行生长 | Chiubay: a long-term individual AGI research effort — no off-the-shelf models, no pretraining, everything from the lowest-level math up to the training loop written in-house, growing on its own the way a child does.`
+**仓库描述**：`玖白：由个人长期推进的 AGI 通用智能研究——不使用现成模型、不依赖预训练，从最底层数学运算到训练循环全部自行编写，如孩童般逐步自行生长。 | Chiubay: a long-term individual AGI research effort — no off-the-shelf models, no pretraining, everything from the lowest-level math to the training loop written in-house.`
 
 **话题标签**（20 个，仅英文）： `agi`、`agi-research`、`artificial-life`、`autograd`、`backpropagation`、`cognitive-architecture`、`cognitive-science`、`developmental-ai`、`from-scratch`、`intrinsic-motivation`、`local-first`、`machine-learning`、`neural-network`、`no-pretraining`、`numpy`、`open-research`、`python`、`reproducible-research`、`research`、`single-developer`
 
 ![Status](https://img.shields.io/badge/status-research%20prototype-yellow?style=flat-square)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2F%20MIT-blue?style=flat-square)](./LICENSING.md)
 
-> 本仓库为**占位发布**：先公开研究计划、边界与已有实验记录，源码与实验产物将按阶段整理后提交。
+> 本仓库目前只有 M0 张量栈（`src/runtime/`）完整落地并有回归测试；六环架构中只有 ③ 认同环有代码，①②④⑤⑥ 仍停留在文档层面。实验脚本逐次提交，撤回的实验保留为反例。
 
 > ## ⚠️ 最重要的自评（v4.3，2026-11-27）
 >
@@ -45,7 +45,7 @@
 
 | 项 | 状态 |
 |---|---|
-| M0 自研张量栈 | ✅ 工具层保留：张量、手写反传、SGD/Adam、checkpoint；10 项测试通过 |
+| M0 自研张量栈 | ✅ 工具层保留：张量、手写反传、SGD/Adam、checkpoint；全仓 82 项回归中含 16 项覆盖该栈 |
 | M1 LSE / M2 沙盒 / Inner Screen | 🔁 全部 `DELETE`（MDP 框架遗留，仅 GridWorld 连通性修复与 IQM 修正保留） |
 | **v4.2 两周期架构** | 🟡 **当前权威**：六环相扣；周期一交付"婴儿"，周期二是"被养成的产物" |
 | ③ 认同环（E3） | ❌ **`CONVENTIONAL`**：数学上就是训练（非对称度 1e-10），A3 可实现（0.022–0.034）但 A5 被同一机制削弱（同 seed 并存 3/10）。详见 `docs/11` |
@@ -81,10 +81,10 @@
 cd "/Users/ntars/Documents/Github/Chiubay"
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt          # 目前只有 NumPy
-.venv/bin/python -m unittest discover -s tests -v  # 30 项
+.venv/bin/python -m unittest discover -s tests -v  # 82 项
 .venv/bin/python experiments/m0_xor.py
 .venv/bin/python experiments/m1_lse.py             # 历史实验
-.venv/bin/python experiments/e3_identity.py         # 当前主线：敏感期实验
+.venv/bin/python experiments/e3f_verdict.py        # 当前主线：E3 判决
 ```
 
 ---
@@ -97,7 +97,7 @@ Chiubay/
 ├── src/runtime/             自研张量、算子、梯度、优化器、序列化、损失
 ├── src/child/               LSE 等历史模块（DELETE 标记）；新机制尚未落地
 ├── tests/                   梯度、吞吐、合规、分化测试
-├── experiments/             M0/M1 历史实验；e3_identity.py（当前主线）
+├── experiments/             M0/M1 历史实验与 E3/E4 判决脚本；e3f_verdict.py（当前主线）
 └── runs/                    实验产物（gitignore）
 ```
 
@@ -140,4 +140,4 @@ Copyright © 2026 星玖工作室 Ntarstudio. Licensed under Apache-2.0 / MIT.
 
 ## NOTICE 合规声明
 
-当前为占位仓库，未引入第三方运行时依赖；依赖与商标声明在引入时登记于 [NOTICE](./NOTICE)。
+运行时依赖只有 NumPy 一项，依赖与商标声明登记于 [NOTICE](./NOTICE)。
