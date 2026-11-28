@@ -6,14 +6,14 @@
 
 The research runs on a single personal machine, with no existing framework and no pretrained weights loaded. The goal is not "a bigger model" but intelligence that starts from a blank sheet and grows its own structure through prolonged interaction; when something does not work, the reason is written down, and withdrawn conclusions stay in the repository.
 
-**Description**: `玖白：由个人长期推进的 AGI 通用智能研究——不使用现成模型、不依赖预训练，从最底层的数学运算到训练循环全部自行编写，如孩童般逐步自行生长 | Chiubay: a long-term individual AGI research effort — no off-the-shelf models, no pretraining, everything from the lowest-level math up to the training loop written in-house, growing on its own the way a child does.`
+**Description**: `玖白：由个人长期推进的 AGI 通用智能研究——不使用现成模型、不依赖预训练，从最底层数学运算到训练循环全部自行编写，如孩童般逐步自行生长。 | Chiubay: a long-term individual AGI research effort — no off-the-shelf models, no pretraining, everything from the lowest-level math to the training loop written in-house.`
 
 **Topics**: `agi` `agi-research` `artificial-life` `autograd` `backpropagation` `cognitive-architecture` `cognitive-science` `developmental-ai` `from-scratch` `intrinsic-motivation` `local-first` `machine-learning` `neural-network` `no-pretraining` `numpy` `open-research` `python` `reproducible-research` `research` `single-developer`
 
 ![Status](https://img.shields.io/badge/status-research%20prototype-yellow?style=flat-square)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](./LICENSE)
 
-> This repository is a **placeholder release**: the research plan, its boundaries and the existing experimental records are published first; source code and experimental artifacts will be submitted stage by stage.
+> Only the M0 tensor stack (`src/runtime/`) is complete and covered by regression tests; of the six-loop architecture only the ③ identity loop has code, and ①②④⑤⑥ remain at the document stage. Experiment scripts are committed run by run, and retracted experiments are kept as counter-examples.
 
 > ## ⚠️ The single most important self-assessment (v4.3, 2026-11-27)
 >
@@ -42,7 +42,7 @@ A note on the name: the Chinese name 「玖白」 is a complete given name. The 
 
 | Item | Status |
 |---|---|
-| M0 in-house tensor stack | ✅ Kept as tooling: tensors, handwritten backprop, SGD/Adam, checkpoints; 10 tests pass |
+| M0 in-house tensor stack | ✅ Kept as tooling: tensors, handwritten backprop, SGD/Adam, checkpoints; 16 of the repository's 82 regression tests cover this stack |
 | M1 LSE / M2 sandbox / Inner Screen | 🔁 All `DELETE`d (MDP-framework leftovers; only the GridWorld connectivity fix and the IQM correction are retained) |
 | **v4.2 two-cycle architecture** | 🟡 **Currently authoritative**: six interlocking loops; cycle one delivers "the infant", cycle two is "the product of being raised" |
 | ③ identity loop (E3) | ❌ **`CONVENTIONAL`**: mathematically just training (asymmetry 1e-10); A3 is achievable (0.022–0.034) but A5 is weakened by the same mechanism (both hold on only 3/10 seeds) |
@@ -78,10 +78,10 @@ That is a physical boundary, not an optimization problem. The project is long-te
 cd "/Users/ntars/Documents/Github/Chiubay"
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt          # NumPy only, for now
-.venv/bin/python -m unittest discover -s tests -v  # 30 items
+.venv/bin/python -m unittest discover -s tests -v  # 82 tests
 .venv/bin/python experiments/m0_xor.py
 .venv/bin/python experiments/m1_lse.py             # historical experiment
-.venv/bin/python experiments/e3_identity.py         # current main line: sensitive-period experiment
+.venv/bin/python experiments/e3f_verdict.py        # current main line: the E3 verdict
 ```
 
 ---
@@ -94,7 +94,7 @@ Chiubay/
 ├── src/runtime/             in-house tensors, operators, gradients, optimizers, serialization, losses
 ├── src/child/               historical modules such as LSE (marked DELETE); the new mechanism is not in place yet
 ├── tests/                   gradient, throughput, compliance and differentiation tests
-├── experiments/             M0/M1 historical experiments; e3_identity.py (current main line)
+├── experiments/             M0/M1 historical experiments and E3/E4 verdict scripts; e3f_verdict.py (current main line)
 └── runs/                    experimental artifacts (gitignored)
 ```
 
@@ -137,4 +137,4 @@ Single licence: code (including future `src/`, `experiments/` and `tools/`) and 
 
 ## NOTICE
 
-This is currently a placeholder repository with no third-party runtime dependencies; dependency and trademark notices will be registered in [NOTICE](./NOTICE) when they are introduced.
+NumPy is the only third-party runtime dependency; dependency and trademark notices are registered in [NOTICE](./NOTICE).

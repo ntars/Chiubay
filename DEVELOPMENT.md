@@ -1,7 +1,12 @@
 # 玖白（Chiubay）开发手册 v1.0
 
+> **本手册是 v1.0 历史快照，尚未按 v4.2 两周期架构重写。** 其中 M1/M2 的模块与测试数、
+> 以及以 M0/M1/M2 为主线的叙述，均反映定稿当时的状态；当前权威是
+> [两周期架构 v4.2](docs/09-两周期架构.md) 与 [与训练的边界](docs/11-与训练的边界.md)，
+> 实时测试数以 `python3 -m unittest discover -s tests` 的输出为准（当前 82 项）。
+>
 > 中文名「玖白」是一个完整的名字；英文名 Chiubay 为威妥玛式音译变体，读 "chew-bay"。
-> 本手册以 [边界说明书](docs/00-边界说明书.md) 为最高约束，与当前代码（M0/M1 已实证）同步。
+> 本手册以 [边界说明书](docs/00-边界说明书.md) 为最高约束。
 > v0.x 的 PyTorch/gymnasium/MPS 内容已全部作废。
 
 ---
@@ -39,7 +44,7 @@
 cd "/Users/ntars/Documents/Github/Chiubay"
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt          # 目前只有 NumPy
-.venv/bin/python -m unittest discover -s tests -v  # 30 项
+.venv/bin/python -m unittest discover -s tests -v  # 定稿时 30 项，当前 82 项
 .venv/bin/python experiments/m0_xor.py             # XOR 100%
 .venv/bin/python experiments/m1_lse.py             # 分化 + 消融，报告入 runs/m1_lse/
 ```
