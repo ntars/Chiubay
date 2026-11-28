@@ -1,10 +1,14 @@
+[简体中文](README.md) | [English](README_EN.md)
+
 # Chiubay（玖白）
 
-**从零养育一个会自己长大的智能体 —— 一项长期个人 AGI 研究计划。**
+**由个人长期推进的 AGI 通用智能研究：不使用现成模型、不依赖预训练，从最底层的数学运算到训练循环全部自行编写，如孩童般逐步自行生长。**
 
-**仓库描述**：`玖白：从零养育一个会自己长大的智能体，长期个人 AGI 机制研究，全栈自研训练 | Chiubay: a long-term personal AGI research project growing an agent from scratch with a self-built stack.`
+研究在一台个人电脑上完成：不用任何现成框架，也不加载任何预训练模型。想做的不是「更大的模型」，而是让智能从一张白纸开始，靠长期相处自己长出结构；做不出来就写清为什么做不出来，撤回的结论也留在仓库里。
 
-**话题标签**（20 个，仅英文）：`agi`、`research`、`machine-learning`、`neural-network`、`autograd`、`from-scratch`、`numpy`、`python`、`developmental-robotics`、`cognitive-architecture`、`intrinsic-motivation`、`local-first`、`no-pretraining`、`long-term`、`experiment`、`tensor`、`backpropagation`、`agent`、`artificial-life`、`open-research`
+**仓库描述**：`玖白：由个人长期推进的 AGI 通用智能研究——不使用现成模型、不依赖预训练，从最底层的数学运算到训练循环全部自行编写，如孩童般逐步自行生长 | Chiubay: a long-term individual AGI research effort — no off-the-shelf models, no pretraining, everything from the lowest-level math up to the training loop written in-house, growing on its own the way a child does.`
+
+**话题标签**（20 个，仅英文）： `agi`、`agi-research`、`artificial-life`、`autograd`、`backpropagation`、`cognitive-architecture`、`cognitive-science`、`developmental-ai`、`from-scratch`、`intrinsic-motivation`、`local-first`、`machine-learning`、`neural-network`、`no-pretraining`、`numpy`、`open-research`、`python`、`reproducible-research`、`research`、`single-developer`
 
 ![Status](https://img.shields.io/badge/status-research%20prototype-yellow?style=flat-square)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2F%20MIT-blue?style=flat-square)](./LICENSING.md)
@@ -59,7 +63,6 @@
 
 ## 硬约束
 
-- **单人**，每周约 20 小时，周期 10 年+。
 - **本机完成**：Apple M5 Max，128 GiB 统一内存，无 CUDA、无外部集群。
 - **全栈自研**：架构、学习规则、训练循环、评估协议自己写；Python/NumPy 只作数学运算器。
   禁用 torch、TensorFlow、JAX、transformers、sklearn、gymnasium，禁用预训练权重。

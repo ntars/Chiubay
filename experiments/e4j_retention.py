@@ -21,8 +21,8 @@ pred = scale · tanh((w·x)/scale + b)
 
 ## 流程
 
-1. 早期给 s1（shift 1），训练 t_early 步
-2. 后期给 s2（shift 2），训练 t_late 步
+1. 早期给 early_shift，训练 t_early 步
+2. 后期给 late_shift，训练 t_late 步
 3. 测 b 的差异是否保留（抹平 vs 保留）
 4. 对照：两个环境相同 → 梯度必须抹平，非保守可能不抹平
 
@@ -46,7 +46,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
 
 import e3v3_core as V
-import e4i_escape_gauge as E
 
 D = 8
 N = 4
@@ -65,23 +64,22 @@ def dataset(seed: int = 0):
     return X, Y, scale, a
 
 
-def make_shifts(seed: int = 0):
-    """造两个不同的 shift，用于早期/后期。"""
-    a = V.make_env(seed + 1, D)
-    s1 = V.make_shift(2, D, amp=2.5, a_mat=a)
-    s2 = V.make_shift(13, D, amp=2.5, a_mat=a)
-    return s1, s2
-
-
 def run(seed: int, variant: str, t_early: int = T_EARLY,
-        t_late: int = T_LATE, mu: float = 0.05) -> dict:
+        t_late: int = T_LATE, mu: float = 0.05,
+        early_shift: int = 2, late_shift: int = 2) -> dict:
     """
     训练流程：
-    早期给 s1，后期给 s2。
+    早期给 early_shift，后期给 late_shift。
+    默认 early=late=2（相同环境）。
+
     返回：w, b, MSE 历史, b 的历史
     """
     rng = np.random.default_rng(seed)
     X, Y, scale, a = dataset(seed)
+
+    # 生成 early/late shift
+    s_early = V.make_shift(early_shift, D, amp=2.5, a_mat=a)
+    s_late = V.make_shift(late_shift, D, amp=2.5, a_mat=a)
 
     # 初始化
     w = rng.normal(size=(N, D)) * 0.05
@@ -92,80 +90,21 @@ def run(seed: int, variant: str, t_early: int = T_EARLY,
     b_hist = []
 
     for t in range(t_early + t_late):
-        # 环境：前 t_early 步用 s1，后用 s2
-        a_now = a + make_shifts(0)[0] if t < t_early else a + make_shifts(0)[1]
+        a_now = a + s_early if t < t_early else a + s_late
         xn = a_now @ x + NOISE * rng.normal(size=D)
 
-        # 归一化输入，防止状态发散（参考 E4h 的 x@x 归一化）
+        # 归一化输入，防止状态发散
         xn_norm = xn / max(float(np.linalg.norm(xn)), 1e-9) * np.sqrt(D)
         x_norm = x / max(float(np.linalg.norm(x)), 1e-9) * np.sqrt(D)
 
-        # 预测（x 是 (D,)，w 是 (N,D)，scale 是 (N,)，b 是 (N,)）
-        u = (x_norm @ w.T) / scale  # (N,)
-        p = scale * np.tanh(u + b)  # (N,)
-
-        # 误差
-        err = xn[:N] - p  # (N,)
-
-        # 梯度
-        sech2 = 1.0 - (p / scale) ** 2  # (N,)
-        dLdp = -2.0 * err / N  # (N,)
-        g_w = (dLdp * sech2).reshape(N, 1) * x_norm[None, :]  # (N, D)
-        g_b = dLdp * sech2 * scale  # (N,)
-
-        if variant == "grad":
-            dw, db = -g_w, -g_b
-        elif variant == "heur":
-            pre = (x_norm @ w.T) / scale + b  # (N,)
-            dw, db = -g_w, mu * ((err ** 2 - NOISE ** 2) * np.abs(pre))  # (N,)
-        else:
-            raise ValueError(variant)
-
-        # 归一化学习率
-        w = w + dw * 0.001 / max(float(x_norm @ x_norm), 1e-9) * D
-        b = np.clip(b + db * 0.001, BCLIP[0], BCLIP[1])
-
-        mse_hist.append(float(np.mean(err ** 2)))
-        b_hist.append(b.copy())
-        x = xn_norm
-
-    return {
-        "w": w,
-        "b": b,
-        "mse_hist": mse_hist,
-        "b_hist": b_hist,
-        "final_mse": float(np.mean(mse_hist[-1000:])),
-    }
-
-
-def run_diff(seed: int, variant: str, t_early: int = T_EARLY,
-             t_late: int = T_LATE, mu: float = 0.05) -> dict:
-    """
-    与 run 相同，但早期用 s1，后期用 s2（不同环境）。
-    """
-    rng = np.random.default_rng(seed)
-    X, Y, scale, a = dataset(seed)
-    s1, s2 = make_shifts(0)
-
-    w = rng.normal(size=(N, D)) * 0.05
-    b = np.zeros(N)
-    x = rng.normal(size=D)
-
-    mse_hist = []
-    b_hist = []
-
-    for t in range(t_early + t_late):
-        a_now = a + s1 if t < t_early else a + s2
-        xn = a_now @ x + NOISE * rng.normal(size=D)
-
-        xn_norm = xn / max(float(np.linalg.norm(xn)), 1e-9) * np.sqrt(D)
-        x_norm = x / max(float(np.linalg.norm(x)), 1e-9) * np.sqrt(D)
-
+        # 预测
         u = (x_norm @ w.T) / scale
         p = scale * np.tanh(u + b)
 
+        # 误差
         err = xn[:N] - p
 
+        # 梯度
         sech2 = 1.0 - (p / scale) ** 2
         dLdp = -2.0 * err / N
         g_w = (dLdp * sech2).reshape(N, 1) * x_norm[None, :]
@@ -179,6 +118,7 @@ def run_diff(seed: int, variant: str, t_early: int = T_EARLY,
         else:
             raise ValueError(variant)
 
+        # 归一化学习率
         w = w + dw * 0.001 / max(float(x_norm @ x_norm), 1e-9) * D
         b = np.clip(b + db * 0.001, BCLIP[0], BCLIP[1])
 
@@ -221,8 +161,8 @@ def retention_test() -> dict:
     print("-" * 88)
 
     for variant in ("grad", "heur"):
-        r1 = run(0, variant)
-        r2 = run(1, variant)
+        r1 = run(0, variant, early_shift=2, late_shift=2)
+        r2 = run(1, variant, early_shift=2, late_shift=2)
 
         db = np.linalg.norm(r1["b"] - r2["b"])
         dw = np.linalg.norm(r1["w"] - r2["w"])
@@ -252,9 +192,8 @@ def retention_test() -> dict:
     print("-" * 88)
 
     for variant in ("grad", "heur"):
-        # 需要修改 run() 支持不同 early/late shift
-        r1 = run_diff(0, variant)  # seed 0, early s1
-        r2 = run_diff(1, variant)  # seed 1, early s2
+        r1 = run(0, variant, early_shift=2, late_shift=13)
+        r2 = run(1, variant, early_shift=13, late_shift=2)
 
         db = np.linalg.norm(r1["b"] - r2["b"])
         dw = np.linalg.norm(r1["w"] - r2["w"])
@@ -293,7 +232,7 @@ def retention_test() -> dict:
    grad：{g_same['verdict']}  ‖b1-b2‖ = {g_same['db']:.6f}
    heur：{h_same['verdict']}  ‖b1-b2‖ = {h_same['db']:.6f}
 
-2. 不同环境（s1→s2）：
+2. 不同环境（s1→s2 vs s2→s1）：
    grad：{g_diff['verdict']}  ‖b1-b2‖ = {g_diff['db']:.6f}
    heur：{h_diff['verdict']}  ‖b1-b2‖ = {h_diff['db']:.6f}
 
