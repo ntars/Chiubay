@@ -6,7 +6,7 @@
 
 > **仓库描述 / Description**
 >
-> `玖白：由个人长期推进的 AGI 通用智能研究——不使用现成模型、不依赖预训练，从最底层数学运算到训练循环全部自行编写，如孩童般逐步自行生长。 | Chiubay: a long-term individual AGI research effort — no off-the-shelf models, no pretraining, everything from the lowest-level math to the training loop written in-house.`
+> `玖白 Chiubay：由个人长期推进的 AGI 通用智能研究——不使用现成模型、不依赖预训练，从最底层数学运算到训练循环全部自行编写，每轮实验全套留存。 | Chiubay: individual AGI research — no pretrained models; every layer from raw math to the training loop is in-house.`
 >
 > **话题标签 / Topics**（20 个，仅英文）
 >
@@ -155,7 +155,7 @@
 
 **实现方式**：`experiments/e4a_is_this_training.py`。设更新场 `F(W) = E[ΔW | W]`，在参数点 `W₀` 展平成向量后用中心差分取雅可比 `J[a,b] = ∂F_a/∂W_b`。判据：
 
-```
+```text
 J 对称   ⟺  F 是梯度场  ⟺  存在 L 使 F = −∂L/∂W  ⟺  这是训练
 J 非对称 ⟹  curl F ≠ 0 ⟹  不存在任何 L        ⟹  这不是训练
 ```
@@ -595,7 +595,7 @@ CHIUBAY_ALLOW_E4E=1 .venv/bin/python experiments/e4e_structure_vs_param.py
 
 ## 十一、目录结构
 
-```
+```text
 Chiubay/
 ├── src/
 │   ├── runtime/                 # M0 自研张量栈（519 行，主线工具层）
@@ -658,7 +658,7 @@ Chiubay/
 
 ### 12.1 测试规模（实测）
 
-```
+```text
 .venv/bin/python -m unittest discover -s tests
 Ran 82 tests ... OK
 ```
@@ -1015,3 +1015,16 @@ AST 扫描 `src/` 下全部 `.py`，禁用集合：`torch`、`tensorflow`、`jax
 | [ADR-001](docs/adr/ADR-001-blas-exception.md) | BLAS 例外条款（NumPy 底层 BLAS 不算「用现成框架」） | ✅ 有效 |
 | [ADR-002](docs/adr/ADR-002-self-designed-training.md) | 训练方式自研：禁止策略梯度、折扣回报、价值函数驱动更新 | ✅ 有效 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 开发手册 v1.0 | ❌ 待按 v4.3 重写 |
+
+---
+
+## 相关文件
+
+- 许可分层与逐路径路由：[`LICENSING.md`](./LICENSING.md)
+- 许可全文：[`LICENSE`](./LICENSE)
+- 第三方依赖与版权边界：[`NOTICE`](./NOTICE)
+- 参与方式与提交规范：[`CONTRIBUTING.md`](./CONTRIBUTING.md)
+- 漏洞上报渠道：[`SECURITY.md`](./SECURITY.md)
+- 社区行为规范：[`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
+- 开发手册（v1.0，待按 v4.3 重写）：[`DEVELOPMENT.md`](./DEVELOPMENT.md)
+- 英文版：[`README_EN.md`](./README_EN.md)
