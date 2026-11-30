@@ -6,7 +6,7 @@
 
 > **Description**
 >
-> `玖白：由个人长期推进的 AGI 通用智能研究——不使用现成模型、不依赖预训练，从最底层数学运算到训练循环全部自行编写，如孩童般逐步自行生长。 | Chiubay: a long-term individual AGI research effort — no off-the-shelf models, no pretraining, everything from the lowest-level math to the training loop written in-house.`
+> `玖白 Chiubay：由个人长期推进的 AGI 通用智能研究——不使用现成模型、不依赖预训练，从最底层数学运算到训练循环全部自行编写，每轮实验全套留存。 | Chiubay: individual AGI research — no pretrained models; every layer from raw math to the training loop is in-house.`
 >
 > **Topics** (20, English only)
 >
@@ -153,7 +153,7 @@ If "growing by itself" is the object of study, pretraining has to go: pretrainin
 
 **Implementation**: `experiments/e4a_is_this_training.py`. Let the update field be `F(W) = E[ΔW | W]`; flatten `W` into a vector at `W₀` and take the central-difference Jacobian `J[a,b] = ∂F_a/∂W_b`. The criterion:
 
-```
+```text
 J symmetric    ⟺  F is a gradient field ⟺  ∃L with F = −∂L/∂W  ⟺  this is training
 J asymmetric   ⟹  curl F ≠ 0           ⟹  no L exists          ⟹  this is not training
 ```
@@ -593,7 +593,7 @@ In-house tensor core, 308 lines.
 
 ## 11. Directory Structure
 
-```
+```text
 Chiubay/
 ├── src/
 │   ├── runtime/                 # M0 in-house tensor stack (519 lines, mainline tooling)
@@ -656,7 +656,7 @@ Chiubay/
 
 ### 12.1 Test suite size (measured)
 
-```
+```text
 .venv/bin/python -m unittest discover -s tests
 Ran 82 tests ... OK
 ```
@@ -1013,3 +1013,16 @@ AST-scans every `.py` under `src/` against the banned set: `torch`, `tensorflow`
 | [ADR-001](docs/adr/ADR-001-blas-exception.md) | BLAS exception (NumPy's underlying BLAS is not "using a framework") | ✅ valid |
 | [ADR-002](docs/adr/ADR-002-self-designed-training.md) | self-designed training: no policy gradients, discounted returns, value-function-driven updates | ✅ valid |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | development handbook v1.0 | ❌ pending rewrite for v4.3 |
+
+---
+
+## Related Files
+
+- Licensing: [`LICENSE`](./LICENSE) · Third-party components: [`THIRD-PARTY.md`](./THIRD-PARTY.md)
+- Licence full text: [`LICENSE`](./LICENSE)
+- Third-party dependencies and copyright boundaries: [`NOTICE`](./NOTICE)
+- How to contribute: [`CONTRIBUTING.md`](./CONTRIBUTING.md)
+- Vulnerability reporting: [`SECURITY.md`](./SECURITY.md)
+- Community code of conduct: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
+- Development handbook (v1.0, pending rewrite for v4.3): [`DEVELOPMENT.md`](./DEVELOPMENT.md)
+- Chinese version: [`README.md`](./README.md)
