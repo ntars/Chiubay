@@ -94,13 +94,27 @@ class TestEnvironmentStability(unittest.TestCase):
             E.make_shift(2, d, a_mat=a)
 
     def test_shift_is_never_silently_zero(self):
-        """任何可行的 shift 都必须非零 —— 零扰动等于没做实验。"""
+        """任何可行的 shift 都必须非零 —— 零扰动等于没做实验。
+
+        只测**严格低于** `max_radius`（0.88）的 radius。`radius=0.88` 曾在这里，
+        它踩在边界上：`make_env` 归一化后谱半径算成 `0.8799999999999978`
+        还是 `0.8800000000000001` 取决于 BLAS，于是同一个用例在 macOS 上通过、
+        在 CI(OpenBLAS) 上抛 `ValueError` —— 实测 run 46607412486 就是这么红的。
+        边界本身的行为交给 `test_shift_fails_loudly_when_infeasible` 管。
+        """
         d = 24
-        for radius in (0.80, 0.85, 0.88):
+        for radius in (0.80, 0.85, 0.87):
             a = E.make_env(1, d, radius=radius)
             s = E.make_shift(2, d, a_mat=a)
             self.assertGreater(float(np.linalg.norm(s)), 1e-6,
                                f"radius={radius} 时 shift 退化近零")
+
+    def test_near_boundary_env_is_rejected_not_shrunk(self):
+        """贴着上限的环境必须**抛异常**，不许收缩成小扰动混过去。"""
+        d = 24
+        a = E.make_env(1, d, radius=0.88)      # 归一化后谱半径 = 0.88 上下
+        with self.assertRaises(ValueError):
+            E.make_shift(2, d, a_mat=a)
 
     def test_long_run_stays_finite(self):
         out = E.develop(0, [(300, 1000)], t_total=20000)

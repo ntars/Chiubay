@@ -4,7 +4,7 @@
 >
 > | 事实 | 命令 | 2026-12-01 输出 |
 > |---|---|---|
-> | 138 项测试 | `python -m unittest discover -s tests` | `Ran 138 tests in 6.940s` + `OK` |
+> | 139 项测试 | `python -m unittest discover -s tests` | `Ran 139 tests in 6.986s` + `OK` |
 > | `src` 2062 行 / `tests` 2011 行 | `find <dir> -name '*.py' -exec cat {} + \| wc -l` | `2062` / `2011` |
 > | ③ 是训练 | `python experiments/e4a_is_this_training.py` | 非对称度 `1.1e-10`，exit 0 |
 > | Python / NumPy / HEAD | `python -V` / `pip show numpy` / `git rev-parse --short HEAD` | `3.13.12` / `2.5.5` / `15306cb` |
@@ -31,7 +31,7 @@
 | 结构距离未定义 / 死亡判据不存在 | I3/A4/E5 全堵在这里；⑥ 因此无法验收 | `docs/10` §6-1、§6-2 |
 
 **这个项目在「机制是新的」这一点上成绩为零。** 剩两样有价值的东西：把「什么不算创新」
-钉死的判据（`docs/11`），以及 32 项机器可检验的不变量（`tests/test_e3_invariants.py`）。
+钉死的判据（`docs/11`），以及 33 项机器可检验的不变量（`tests/test_e3_invariants.py`）。
 
 ### 1.2 不可让渡约束
 
@@ -110,7 +110,7 @@ MDP 框架遗留，外部零引用。**别再照着 `docs/05`（已作废）的 
 
 ### 3.3 `tests/` 100 项 / `experiments/` 23 个
 
-测试分布：`test_e3_invariants` 32 项（**最值钱的资产**）、`test_lse` 21、`test_structure` 21、`test_develop` 18、
+测试分布：`test_e3_invariants` 33 项（**最值钱的资产**）、`test_lse` 21、`test_structure` 21、`test_develop` 18、
 `test_gridworld` 11、`test_trainer` 8、`test_tensor` 6、`test_throughput`/`test_mlp_xor`/`test_compliance`/`test_checkpoint` 各 1。
 
 | 实验组 | 文件 | 状态 |
@@ -130,10 +130,10 @@ MDP 框架遗留，外部零引用。**别再照着 `docs/05`（已作废）的 
 | 层 | 判据 |
 |---|---|
 | 算子 | 有限差分 vs 解析梯度，float64，误差 <5e-4（`test_tensor.py`、`test_mlp_xor.py`） |
-| 不变量 | 32 项「防止自己骗自己」的判据（`test_e3_invariants.py`） |
+| 不变量 | 33 项「防止自己骗自己」的判据（`test_e3_invariants.py`） |
 | 合规 | `ast` 扫 `src/` 黑名单 import = 0（`test_compliance.py`） |
 
-### 4.2 32 项不变量分 10 个类
+### 4.2 33 项不变量分 10 个类
 
 | 类 | 作用 |
 |---|---|
@@ -256,7 +256,7 @@ I3/A4/E5 依赖两层判据，缺一层就会出现「一直在变、始终没�
 
 | 事实 | 唯一提法 | 曾出现的错误提法 |
 |---|---|---|
-| 测试总数 | `138` | `121`（加 `test_functional.py` 前）、`100`、`82`、`78`（更早，已改） |
+| 测试总数 | `139` | `138`（加 `test_near_boundary_env_is_rejected_not_shrunk` 前）、`121`、`100`、`82`、`78`（更早，已改） |
 | E3 不变量项数 | `32` | `28`（`docs/09` §6 表与 §10.4，已改） |
 | `src/runtime/` 测试覆盖 | 引用文件名 | `16 项`（口径不明，已改为文件名） |
 | 里程碑测试数 | 当时的验收记录见 `docs/02/03/04-*验收记录.md` | 不许写成「当前」 |

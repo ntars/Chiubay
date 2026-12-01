@@ -81,7 +81,7 @@
 
 ## 证据
 
-- `python -m unittest discover -s tests` → `Ran 138 tests in 6.940s` + `OK`
+- `python -m unittest discover -s tests` → `Ran 139 tests in 6.986s` + `OK`
 - CI run 46601176377 → `completed success`，7 个步骤全 `success`
 - `python -m unittest tests.test_compliance` → `Ran 1 test` + `OK`
 - `find src -name '*.py' -exec cat {} + | wc -l` → `2062`；`tests` → `2011`；`experiments` → `6341`；`docs` → `4939`

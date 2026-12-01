@@ -382,7 +382,7 @@ python3 -m venv .venv
 ### 7.3 Verify the installation
 
 ```bash
-.venv/bin/python -m unittest discover -s tests      # expect OK (138 tests)
+.venv/bin/python -m unittest discover -s tests      # expect OK (139 tests)
 .venv/bin/python tests/test_compliance.py           # expect OK (compliance scan)
 ```
 
@@ -403,7 +403,7 @@ cd /Users/ntars/Documents/Github/Chiubay
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Expect: `Ran 138 tests ... OK`. Breakdown in §12.1.
+Expect: `Ran 139 tests ... OK`. Breakdown in §12.1.
 
 ### 8.2 Minimal tensor-stack example
 
@@ -609,7 +609,7 @@ Chiubay/
 │       ├── trainer.py           #  192  REINFORCE control baseline
 │       └── gridworld.py metrics.py stats.py
 │
-├── tests/                       # 2011 lines, 138 tests
+├── tests/                       # 2011 lines, 139 tests
 │   ├── test_tensor.py           #   6   operators and backprop
 │   ├── test_mlp_xor.py          #   1   XOR loop
 │   ├── test_checkpoint.py       #   1   save/load round-trip
@@ -666,12 +666,12 @@ Chiubay/
 
 ```text
 .venv/bin/python -m unittest discover -s tests
-Ran 138 tests ... OK
+Ran 139 tests ... OK
 ```
 
 | File | Tests | Category |
 |---|---|---|
-| `test_e3_invariants.py` | 32 | apparatus invariants |
+| `test_e3_invariants.py` | 33 | apparatus invariants |
 | `test_lse.py` | 21 | upper layer (built on the runtime) |
 | `test_structure.py` | 21 | structure distance: permutation/scale/readout invariance + cardinality term |
 | `test_develop.py` | 18 | ④ developmental loop: split/prune + criterion rollback + nurture invariance |
@@ -683,7 +683,7 @@ Ran 138 tests ... OK
 | `test_mlp_xor.py` | 1 | **direct runtime coverage** |
 | `test_throughput.py` | 1 | **direct runtime coverage** |
 | `test_compliance.py` | 1 | compliance scan |
-| **Total** | **138** | |
+| **Total** | **139** | |
 
 **9 tests directly cover the runtime stack** (tensor 6 / checkpoint 1 / mlp_xor 1 / throughput 1); another **29** (trainer 8 + lse 21) exercise upper layers built on it.
 
@@ -918,7 +918,7 @@ In one sentence: **the blocker is that loop ③'s mechanism itself is not new.**
 4. Before submitting, run the full suite:
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v   # all 138 must pass
+.venv/bin/python -m unittest discover -s tests -v   # all 139 must pass
 .venv/bin/python tests/test_compliance.py
 ```
 
