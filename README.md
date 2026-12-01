@@ -47,7 +47,7 @@
 > [**docs/11-与训练的边界.md**](docs/11-与训练的边界.md)。
 >
 > 这个项目目前在「机制是新的」这一点上**成绩为零**。有价值的只有两样：
-> 把判据做成了可机器检验的东西（32 项不变量），以及把「什么不算创新」钉死了。
+> 把判据做成了可机器检验的东西（33 项不变量），以及把「什么不算创新」钉死了。
 
 名字说明：中文名「玖白」是一个完整的名字；英文名 Chiubay 是威妥玛式音译变体，读 "chew-bay"。
 「玖」为九，「白」为空白：从白纸开始，一岁一岁长。
@@ -94,7 +94,7 @@
 
 ### 2.3 现状一句话
 
-**当前唯一有代码的机制（③ 认同环）在数学上就是训练，所以「机制是新的」这一点成绩为零。** 剩下有价值的只有两样：把「什么不算创新」钉死的判据体系（`docs/11`），以及 32 项机器可检验的不变量（`tests/test_e3_invariants.py`）。
+**当前唯一有代码的机制（③ 认同环）在数学上就是训练，所以「机制是新的」这一点成绩为零。** 剩下有价值的只有两样：把「什么不算创新」钉死的判据体系（`docs/11`），以及 33 项机器可检验的不变量（`tests/test_e3_invariants.py`）。
 
 ---
 
@@ -115,7 +115,7 @@
 | 非保守场判决 | B-grad / B-heur / B-flip 三变体对照，只改 `dc` 一项 | `experiments/e4g_gauge_escape.py` |
 | 抹平与保留检验 | 晚期相同环境能否抹平早期差异（retention 比） | `experiments/e4h_retention.py`、`e4j_retention.py`、`e4k_sensitivity.py` |
 | 合规静态扫描 | AST 扫描 `src/`，禁止现成 ML 库导入 | `tests/test_compliance.py` |
-| 不变量测试 | 32 项 E3 不变量：学习不得塌向零、gate 不得是空操作、判据不得平凡通过、信号须大于噪声底等 | `tests/test_e3_invariants.py` |
+| 不变量测试 | 33 项 E3 不变量：学习不得塌向零、gate 不得是空操作、判据不得平凡通过、信号须大于噪声底等 | `tests/test_e3_invariants.py` |
 
 ### 3.2 未实现
 
@@ -174,7 +174,7 @@ J 非对称 ⟹  curl F ≠ 0 ⟹  不存在任何 L        ⟹  这不是训练
 
 解析交叉验证：`L = (1/(S·n))·Σ err²` 的解析梯度与逐细胞规则的相对差 = **5.5e-10**，即机器精度。
 
-### 4.4 32 项不变量：防止自己骗自己
+### 4.4 33 项不变量：防止自己骗自己
 
 **价值**：研究项目最常见的失败不是算错，是**装置坏了还在读数字**。本项目为此把六次踩过的坑写成断言。
 
@@ -384,7 +384,7 @@ python3 -m venv .venv
 ### 7.3 验证安装
 
 ```bash
-.venv/bin/python -m unittest discover -s tests      # 期望 OK（138 项）
+.venv/bin/python -m unittest discover -s tests      # 期望 OK（139 项）
 .venv/bin/python tests/test_compliance.py           # 期望 OK（合规扫描）
 ```
 
@@ -405,7 +405,7 @@ cd /Users/ntars/Documents/Github/Chiubay
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-期望：`Ran 138 tests ... OK`。分布见 §12.1。
+期望：`Ran 139 tests ... OK`。分布见 §12.1。
 
 ### 8.2 跑张量栈最小示例
 
@@ -611,7 +611,7 @@ Chiubay/
 │       ├── trainer.py           #  192  REINFORCE 对照基线
 │       └── gridworld.py metrics.py stats.py
 │
-├── tests/                       # 2011 行，138 项
+├── tests/                       # 2011 行，139 项
 │   ├── test_tensor.py           #   6   算子与反传
 │   ├── test_mlp_xor.py          #   1   XOR 闭环
 │   ├── test_checkpoint.py       #   1   存读一致
@@ -668,12 +668,12 @@ Chiubay/
 
 ```text
 .venv/bin/python -m unittest discover -s tests
-Ran 138 tests ... OK
+Ran 139 tests ... OK
 ```
 
 | 文件 | 用例 | 类别 |
 |---|---|---|
-| `test_e3_invariants.py` | 32 | 装置不变量 |
+| `test_e3_invariants.py` | 33 | 装置不变量 |
 | `test_lse.py` | 21 | 上层模块（以运行时为底座） |
 | `test_structure.py` | 21 | 结构距离：置换/缩放/读出不变 + 基数项 + 区分力 |
 | `test_develop.py` | 18 | ④ 发育环：分裂/修剪 + 判据回滚 + 养育不变 |
@@ -685,7 +685,7 @@ Ran 138 tests ... OK
 | `test_mlp_xor.py` | 1 | **运行时栈直接覆盖** |
 | `test_throughput.py` | 1 | **运行时栈直接覆盖** |
 | `test_compliance.py` | 1 | 合规扫描 |
-| **合计** | **138** | |
+| **合计** | **139** | |
 
 其中运行时栈**直接覆盖 9 项**（tensor 6 / checkpoint 1 / mlp_xor 1 / throughput 1），另有 **29 项**（trainer 8 + lse 21）以运行时为底座测试上层模块。
 
@@ -920,7 +920,7 @@ Ran 138 tests ... OK
 4. 提交前跑全量：
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v   # 138 项必须全 OK
+.venv/bin/python -m unittest discover -s tests -v   # 139 项必须全 OK
 .venv/bin/python tests/test_compliance.py
 ```
 

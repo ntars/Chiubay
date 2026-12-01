@@ -32,7 +32,7 @@ def make_shift(seed: int, d: int = 24, amp: float = 1.2,
     if a_mat is None:
         return base
     spec_a = float(np.max(np.abs(np.linalg.eigvals(a_mat))))
-    if spec_a >= max_radius:
+    if spec_a >= max_radius - 1e-9:   # 见 e3_identity.make_shift 的容差说明
         raise ValueError(f"不可行：spec(a)={spec_a:.4f} >= {max_radius:.4f}")
     if float(np.max(np.abs(np.linalg.eigvals(a_mat + base)))) <= max_radius:
         return base

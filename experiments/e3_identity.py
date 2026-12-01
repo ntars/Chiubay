@@ -110,7 +110,12 @@ def make_shift(seed: int, d: int, amp: float = 1.2,
     if a_mat is None:
         return base
     spec_a = float(np.max(np.abs(np.linalg.eigvals(a_mat))))
-    if spec_a >= max_radius:
+    # 容差不是保守估计，是消除二义：`make_env(radius=max_radius)` 归一化后
+    # 谱半径算出来是 `0.8799999999999978` 还是 `0.8800000000000001`
+    # 取决于 BLAS。同一个调用在 macOS(Accelerate) 上可行、在 CI(OpenBLAS)
+    # 上抛异常 —— `test_shift_is_never_silently_zero` 就是这么红的。
+    # 判「不可行」就统一按 `>= max_radius - EPS` 判，别让浮点末位决定行为。
+    if spec_a >= max_radius - 1e-9:
         raise ValueError(
             f"make_shift 不可行：环境本身 spec={spec_a:.4f} 已不低于上限 "
             f"max_radius={max_radius:.4f}，任何非零扰动都会越界。"
