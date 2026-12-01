@@ -8,7 +8,7 @@
 | T-DOC-01 | DONE | `DEVELOPMENT.md` 299 行、9 节、头部四项实测表 |
 | T-DOC-02 | DONE | 测试数统一；`docs/05` 的「16 项」改为文件名引用 |
 | T-DOC-03 | DONE | `docs/09` §9 的 DELETE 行拆成 DELETE / 保留×2 三行 |
-| T-GATE-01 | DONE（coding） | `.github/workflows/test.yml`；干净 venv 复跑 OK；**未 push** |
+| T-GATE-01 | DONE | `.github/workflows/test.yml`；干净 venv 复跑 OK；**CI 已实跑成功**（run 46601176377 / `c05bb70`，7 个步骤全 success） |
 | T-RES-01 | DONE | `experiments/e4l_env_definition_probe.py`；判定写入 `docs/09` §8/§11 0d、`DEVELOPMENT.md` §5.2 |
 | T-RES-02 | DONE | `docs/12-结构距离定义.md`，四问齐，含 `def structure_distance` |
 | T-RES-03a | DONE | `src/child/structure.py` 286 行 |
@@ -43,12 +43,19 @@
 
 ## 阻塞
 
-无技术阻塞。CI 的 `git push` 与 `gh run list` 属运行期验证，项目规则要求 commit/push
-有当次明确授权，暂标「待 push 后验证」。
+无。CI 已实跑并全绿（2026-12-01，用户批准 push）：
+
+- 提交 `c05bb70`，push `911f8e2..c05bb70 main -> main`
+- GitHub Actions run **46601176377**「测试与合规」：`completed / success`
+- 步骤逐个 success：Set up job / checkout@v4 / setup-python@v5 / 安装依赖 / 单元测试 /
+  自研合规扫描 / 三个里程碑实验冒烟
+- 日志正文未取到：`GET /actions/runs/46601176377/logs` 返回 `403 Must have admin rights to Repository`
+  （私有仓库日志需 admin）。替代证据是 API 的 `jobs[].steps[].conclusion`，全部 `success`。
 
 ## 证据
 
-- `python -m unittest discover -s tests` → `Ran 121 tests in 11.186s` + `OK`
+- `python -m unittest discover -s tests` → `Ran 121 tests in 7.662s` + `OK`
+- CI run 46601176377 → `completed success`，7 个步骤全 `success`
 - `python -m unittest tests.test_compliance` → `Ran 1 test` + `OK`
 - `find src -name '*.py' -exec cat {} + | wc -l` → `1831`；`tests` → `1822`；`experiments` → `6066`
 - `experiments/e4a_is_this_training.py` → 非对称度 `1.1e-10`，exit 0
