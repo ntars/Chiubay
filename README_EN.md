@@ -382,7 +382,7 @@ python3 -m venv .venv
 ### 7.3 Verify the installation
 
 ```bash
-.venv/bin/python -m unittest discover -s tests      # expect OK (121 tests)
+.venv/bin/python -m unittest discover -s tests      # expect OK (138 tests)
 .venv/bin/python tests/test_compliance.py           # expect OK (compliance scan)
 ```
 
@@ -403,7 +403,7 @@ cd /Users/ntars/Documents/Github/Chiubay
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Expect: `Ran 121 tests ... OK`. Breakdown in §12.1.
+Expect: `Ran 138 tests ... OK`. Breakdown in §12.1.
 
 ### 8.2 Minimal tensor-stack example
 
@@ -602,14 +602,14 @@ Chiubay/
 │   │   ├── optim.py             #    49  SGD (momentum) / Adam
 │   │   ├── losses.py            #    44  cross_entropy / mse / log_softmax
 │   │   └── serialization.py     #    32  checkpoint save/load
-│   └── child/                   # 1318 lines
+│   └── child/                   # 1543 lines
 │       ├── structure.py         #  286  structure distance (docs/12)
-│       ├── develop.py           #  221  ④ split/prune skeleton
+│       ├── develop.py           #  446  ④ two-layer criteria: structure distance + marginal gain
 │       ├── lse.py               #  186  ③ identification loop (judged CONVENTIONAL)
 │       ├── trainer.py           #  192  REINFORCE control baseline
 │       └── gridworld.py metrics.py stats.py
 │
-├── tests/                       # 1822 lines, 121 tests
+├── tests/                       # 2011 lines, 138 tests
 │   ├── test_tensor.py           #   6   operators and backprop
 │   ├── test_mlp_xor.py          #   1   XOR loop
 │   ├── test_checkpoint.py       #   1   save/load round-trip
@@ -620,16 +620,17 @@ Chiubay/
 │   ├── test_lse.py              #  21   LSE layer
 │   ├── test_structure.py        #  21   structure distance (docs/12)
 │   ├── test_develop.py          #  18   ④ developmental loop skeleton
+│   ├── test_functional.py       #  17   functional criterion (docs/13)
 │   └── test_gridworld.py        #  11   GridWorld
 │
-├── experiments/                 # 6077 lines, 26 scripts
+├── experiments/                 # 6341 lines, 27 scripts
 │   ├── e3v3_core.py             #   apparatus core + CFG
 │   ├── e3e_redesign.py          #   equal dose + equal consolidation
 │   ├── e3f_verdict.py           #   verdict (current mainline)
-│   ├── e4a...e4k                #   10 detection / sensitivity experiments
+│   ├── e4a...e4p                #   16 detection / sensitivity experiments
 │   └── m0/m1/m2                 #   historical milestones
 │
-├── docs/                        # 4362 lines, 12 documents + 2 ADRs
+├── docs/                        # 4939 lines, 14 documents + 2 ADRs
 │   ├── 00-边界说明书.md          #   290
 │   ├── 01-养育大纲.md            #   431
 │   ├── 02-M0验收记录.md          #    86
@@ -639,21 +640,23 @@ Chiubay/
 │   ├── 06-底层创新方案.md        #   418  (A demoted)
 │   ├── 07-全周期创新标准与重构.md #   305
 │   ├── 08-创新点四栏重审.md      #   169
-│   ├── 09-两周期架构.md          #   923  ← current authority
+│   ├── 09-两周期架构.md          #   967  ← current authority
 │   ├── 10-地基缺口与E3复查.md    #   642
 │   ├── 11-与训练的边界.md        #   204  ← read first
+│   ├── 12-结构距离定义.md          #   371  ← loop ④, structural criterion
+│   ├── 13-功能判据.md              #   162  ← loop ④, functional criterion
 │   └── adr/
 │       ├── ADR-001-blas-exception.md          #  41
 │       └── ADR-002-self-designed-training.md  # 117
 │
 ├── runs/                        # experiment artifacts (gitignored), one report.json per experiment
-├── DEVELOPMENT.md               # v1.0 (M0/M1/M2 era), pending rewrite for v4.x
+├── DEVELOPMENT.md               # v4.3 code manual, 9 sections
 ├── requirements.txt             # numpy>=2.0,<3
 ├── LICENSE  THIRD-PARTY.md
 └── README.md  README_EN.md
 ```
 
-**Total code: 9736 lines** (`src` 1837 + `tests` 1822 + `experiments` 6077), plus 4763 lines of documentation.
+**Total code: 10414 lines** (`src` 2062 + `tests` 2011 + `experiments` 6341), plus 4939 lines of documentation.
 
 ---
 
@@ -663,7 +666,7 @@ Chiubay/
 
 ```text
 .venv/bin/python -m unittest discover -s tests
-Ran 100 tests ... OK
+Ran 138 tests ... OK
 ```
 
 | File | Tests | Category |
@@ -672,6 +675,7 @@ Ran 100 tests ... OK
 | `test_lse.py` | 21 | upper layer (built on the runtime) |
 | `test_structure.py` | 21 | structure distance: permutation/scale/readout invariance + cardinality term |
 | `test_develop.py` | 18 | ④ developmental loop: split/prune + criterion rollback + nurture invariance |
+| `test_functional.py` | 17 | functional criterion: copy split gains exactly 0 + orthogonal/gradient ordering + prune + parent isolation |
 | `test_gridworld.py` | 11 | upper layer |
 | `test_trainer.py` | 8 | upper layer (built on the runtime) |
 | `test_tensor.py` | 6 | **direct runtime coverage** |
@@ -679,7 +683,7 @@ Ran 100 tests ... OK
 | `test_mlp_xor.py` | 1 | **direct runtime coverage** |
 | `test_throughput.py` | 1 | **direct runtime coverage** |
 | `test_compliance.py` | 1 | compliance scan |
-| **Total** | **121** | |
+| **Total** | **138** | |
 
 **9 tests directly cover the runtime stack** (tensor 6 / checkpoint 1 / mlp_xor 1 / throughput 1); another **29** (trainer 8 + lse 21) exercise upper layers built on it.
 
@@ -877,7 +881,7 @@ In one sentence: **the blocker is that loop ③'s mechanism itself is not new.**
 | # | Item | Prerequisite | Criterion |
 |---|---|---|---|
 | **0** | **Build something that is not training** | — | update-field Jacobian asymmetry ≫ 1e-8, and not the trivial "integrator hits its bound" kind |
-| **1** | **Loop ④ gets code** | design from 0 | local prediction error triggers split / prune / migrate; split events > 0 in a purely random environment → **skeleton landed** (`develop.py`, `e4o` measured 6 split events), but the functional-consequence criterion is missing and the trajectory has no direction |
+| **1** | **Loop ④ gets code** | design from 0 | local prediction error triggers split / prune / migrate; split events > 0 in a purely random environment → **two-layer criteria landed** (`develop.py` + `docs/13`, `e4o` 6 structural events, `e4p` functional layer `1→6` then self-stops) |
 | 2 | ~~Define structural distance~~ | 1 | must answer "what is the zero point of the distance" → **v0.2 done** (`docs/12`, τ and η² calibrated) |
 | 3 | Death criterion | 1 | observable, reproducible; only then can ⑥ be accepted |
 | 4 | E5 multi-environment matrix (two-cycle thesis) | 0 + 1 + 2 | same initial structure + different nurture → structural distance > 3× the noise floor |
@@ -914,7 +918,7 @@ In one sentence: **the blocker is that loop ③'s mechanism itself is not new.**
 4. Before submitting, run the full suite:
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v   # all 121 must pass
+.venv/bin/python -m unittest discover -s tests -v   # all 138 must pass
 .venv/bin/python tests/test_compliance.py
 ```
 
@@ -1019,7 +1023,7 @@ AST-scans every `.py` under `src/` against the banned set: `torch`, `tensorflow`
 | [M2 acceptance](docs/04-M2验收记录.md) | GridWorld + REINFORCE control baseline | 🔁 off-mainline |
 | [ADR-001](docs/adr/ADR-001-blas-exception.md) | BLAS exception (NumPy's underlying BLAS is not "using a framework") | ✅ valid |
 | [ADR-002](docs/adr/ADR-002-self-designed-training.md) | self-designed training: no policy gradients, discounted returns, value-function-driven updates | ✅ valid |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | development handbook v1.0 | ❌ pending rewrite for v4.3 |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | development handbook v4.3, 9 sections | ✅ current (2026-12-01) |
 
 ---
 
@@ -1031,5 +1035,5 @@ AST-scans every `.py` under `src/` against the banned set: `torch`, `tensorflow`
 - How to contribute: [`CONTRIBUTING.md`](./CONTRIBUTING.md)
 - Vulnerability reporting: [`SECURITY.md`](./SECURITY.md)
 - Community code of conduct: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
-- Development handbook (v1.0, pending rewrite for v4.3): [`DEVELOPMENT.md`](./DEVELOPMENT.md)
+- Development handbook (v4.3, 9 sections): [`DEVELOPMENT.md`](./DEVELOPMENT.md)
 - Chinese version: [`README.md`](./README.md)

@@ -50,14 +50,20 @@ MIN_CELLS = 2
 MAX_CELLS = 12
 
 
-def make_state(n: int = 4, d: int = 8, *, seed: int = 0, sparsity: float = 0.5) -> "DevState":
-    """造一个初始发育状态。`conn` 稀疏，避免一上来就是完全图。"""
+def make_state(n: int = 4, d: int = 8, *, seed: int = 0, sparsity: float = 0.5,
+               w_scale: float = 0.05) -> "DevState":
+    """造一个初始发育状态。`conn` 稀疏，避免一上来就是完全图。
+
+    `w_scale` 决定细胞接受域的量级。`e4o`（结构距离）用 0.05，此时
+    `tanh(c·w·x)` 近似线性、签名几乎共线；`e4p`（功能判据）必须用 1.0，
+    否则每个细胞的响应都是同一条直线，任何分裂都分不出功能。
+    """
     rng = np.random.default_rng(seed)
     c = rng.uniform(0.5, 2.0, n)             # 初始结构天然有差异，否则无候选可发育
     upper = np.triu((rng.random((n, n)) < sparsity).astype(float), 1)
     conn = upper + upper.T                    # 对称：邻接必须是无向图
     np.fill_diagonal(conn, 0.0)
-    w_ref = rng.normal(size=(MAX_CELLS, d)) * 0.05
+    w_ref = rng.normal(size=(MAX_CELLS, d)) * w_scale
     return DevState(c=c, conn=conn, w_ref=w_ref)
 
 
@@ -69,7 +75,8 @@ class DevState:
     def __init__(self, c: np.ndarray, conn: np.ndarray, w_ref: np.ndarray):
         self.c = np.asarray(c, dtype=float).copy()
         self.conn = np.asarray(conn, dtype=float).copy()
-        self.w_ref = np.asarray(w_ref, dtype=float)
+        # 必须复制：`_split` 会往新行写接受域方向，共享视图会污染父状态
+        self.w_ref = np.array(w_ref, dtype=float, copy=True)
 
     @property
     def n(self) -> int:
@@ -128,8 +135,30 @@ def cell_activity(state: DevState, probes: np.ndarray) -> np.ndarray:
 SPLIT_SCALE = 0.9      # 新细胞继承母细胞尺度的这个比例（确定性的，便于复现）
 
 
-def _split(state: DevState, i: int) -> DevState:
+def _blind_direction(state: DevState, probes: np.ndarray, i: int) -> np.ndarray:
+    """母细胞在探针主成分上**最不敏感**的那个方向。
+
+    新细胞拿这个方向当接受域，才叫「分工」；旧版 `_split` 直接复用母细胞的
+    `w_ref[i]`，两个细胞的激活列一模一样，最小二乘读出下**增益精确为 0** ——
+    这就是 `e4o` 轨迹没有方向的根本原因（不是判据不灵，是分裂压根没产生新功能）。
+    """
+    _, sv, vt = np.linalg.svd(probes, full_matrices=False)
+    w_i = state.w_ref[i]
+    # 按奇异值加权：不这样做会选到探针的最后几个噪声成分，新细胞专门响应
+    # 一个对任务毫无影响的方向，增益接近 0 —— e4p 初版就是在这里卡住的。
+    resp = np.abs(vt @ w_i) * (sv / max(float(sv[0]), 1e-12))
+    k = int(np.argmin(resp))
+    return vt[k] * max(float(np.linalg.norm(w_i)), 1e-12)
+
+
+def _split(state: DevState, i: int, *, probes: np.ndarray | None = None,
+           orthogonalize: bool = False,
+           direction: np.ndarray | None = None) -> DevState:
     """把细胞 `i` 一分二：新细胞继承一半连接。
+
+    `orthogonalize=True`（需同时给 `probes`）时，新细胞还获得一个与母细胞
+    正交的接受域（见 `_blind_direction`）。默认 `False` 保持 `e4o` 的行为，
+    因为那条结论（结构变了但没方向）是拿「复制式分裂」量出来的。
 
     `SPLIT_SCALE` 的历史：初版取 0.1，理由是「尺度拉开、签名才分得开」。但那样
     新细胞的激活方差只有母细胞的百分之一，`cell_activity` 立刻把它判成最离群
@@ -147,7 +176,15 @@ def _split(state: DevState, i: int) -> DevState:
     conn[:n, n] = state.conn[:n, i] * 0.5
     conn[i, n] = conn[n, i] = 0.1
     np.fill_diagonal(conn, 0.0)
-    return DevState(c, conn, state.w_ref)
+    w_ref = np.array(state.w_ref, copy=True)
+    if n < w_ref.shape[0]:
+        if direction is not None:
+            w_ref[n] = direction
+        elif orthogonalize and probes is not None:
+            w_ref[n] = _blind_direction(state, probes, i)
+        else:
+            w_ref[n] = w_ref[i]
+    return DevState(c, conn, w_ref)
 
 
 def _prune(state: DevState, i: int) -> DevState:
@@ -219,3 +256,191 @@ def trajectory(log: list[dict]) -> list[int]:
             n = ev["n_after"]
             out.append(n)
     return out
+
+
+# ─────────────────────────────────────────────────────────────────────
+# 功能判据（e4p）：结构改动必须先证明它对任务有用
+# ─────────────────────────────────────────────────────────────────────
+#
+# 结构距离只回答「变了吗」，不回答「变得有用吗」——`e4o` 的 A 组轨迹
+# `[4,5,6,5,4,3,2]` 就是「一直在变、始终没方向」。本节补上第二半：
+#
+#     一个细胞的边际贡献 = 去掉它之后任务损失增加多少
+#
+# 关键性质：**纯复制式分裂的边际贡献精确为 0**。因为两个细胞的激活列
+# `tanh(c·w·x)` 完全相同，特征矩阵列空间不变，最小二乘的最优残差不变。
+# 这不是「很小」，是数学上的 0。所以判据不需要跟噪声底讨价还价。
+
+READOUT_RCOND = None          # lstsq 用默认截断，避免手调阈值
+
+
+def cell_features(state: DevState, probes: np.ndarray) -> np.ndarray:
+    """细胞激活矩阵 `Z ∈ R^{m×n}`，第 j 列是细胞 j 的响应。"""
+    w = state.w_ref[: state.n]
+    return np.tanh(state.c[None, :] * (probes @ w.T))
+
+
+def fit_readout(z: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, float]:
+    """最小二乘读出。返回 `(v, mse)`；`v` 是当前结构能达到的最优线性读出。"""
+    v, *_ = np.linalg.lstsq(z, y, rcond=READOUT_RCOND)
+    return v, float(np.mean((z @ v - y) ** 2))
+
+
+def task_loss(state: DevState, probes: np.ndarray, y: np.ndarray, *,
+              val: tuple[np.ndarray, np.ndarray] | None = None) -> float:
+    """任务损失。读出在 `probes/y` 上拟合，损失在 `val` 上评估（若给了）。
+
+    留出集是**防御性设计**，不是本装置下的必需件：`e4p` 实测（`runs/e4p/report.json`）
+    训练损失与留出损失在 400 样本 / ≤12 个读出权重下同步下降，**没有观察到分叉**。
+    初版确实见过「梯度引导的分裂一路到 `MAX_CELLS` 都不停」，但复现后确认那是
+    探针集与阈值设置造成的，不是过拟合。要验过拟合得把样本量压到参数量量级。
+    """
+    v, l_train = fit_readout(cell_features(state, probes), y)
+    if val is None:
+        return l_train
+    pv, yv = val
+    return float(np.mean((cell_features(state, pv) @ v - yv) ** 2))
+
+
+def marginal_gain(state: DevState, probes: np.ndarray, y: np.ndarray, i: int, *,
+                  val: tuple[np.ndarray, np.ndarray] | None = None) -> float:
+    """去掉细胞 `i` 之后损失增加多少。复制出来的细胞必然是 0。"""
+    z = cell_features(state, probes)
+    v, _ = fit_readout(z, y)
+    v_drop, _ = fit_readout(np.delete(z, i, axis=1), y)
+    if val is None:
+        pv, yv = probes, y
+    else:
+        pv, yv = val
+    l_all = float(np.mean((cell_features(state, pv) @ v - yv) ** 2))
+    l_drop = float(np.mean((cell_features(state, pv)[:, [j for j in range(state.n) if j != i]]
+                            @ v_drop - yv) ** 2))
+    return l_drop - l_all
+
+
+def _guided_direction(state: DevState, probes: np.ndarray, y: np.ndarray,
+                      i: int, *, eps: float = 1e-12) -> np.ndarray | None:
+    """让新细胞沿 `-∂L/∂w_i` 长 —— 这是**有监督**的方向，不是什么自发机制。
+
+    `∂L/∂w_i = E[ 2·(zv − y)·v_i·c_i·(1−z_i²)·x ]`。用它是因为 `e4p` 要回答
+    的问题不是「自发发育能不能学会任务」，而是「**给出指导信号后，结构发育
+    会不会有方向**」。答案是会；于是「方向从哪来」被精确定位成一个独立问题，
+    而不是含糊的「④ 还没做完」。
+    """
+    z = cell_features(state, probes)
+    v, _ = fit_readout(z, y)
+    resid = z @ v - y
+    m = max(int(y.shape[0]), 1)
+    dz = 2.0 * resid * v[i] / m                       # (m,)
+    dzdw = (1.0 - z[:, i] ** 2)[:, None] * probes * state.c[i]
+    g = (dz[:, None] * dzdw).mean(axis=0)             # (d,)
+    norm = float(np.linalg.norm(g))
+    if norm < eps:
+        return None
+    scale = max(float(np.linalg.norm(state.w_ref[i])), eps)
+    return -g / norm * scale
+
+
+def make_task(probes: np.ndarray, *, k: int = 3, seed: int = 1) -> np.ndarray:
+    """合成任务：`k` 个正交方向上的 `tanh` 之和。
+
+    这是**合成任务**，不是环境。用它是因为它有一个确定的「任务维度」`k`：
+    细胞数长到 `k` 之后再分裂就不该有增益了。换成真环境之前，这里量到的
+    是判据本身的灵敏度，不是「发育学」。
+    """
+    rng = np.random.default_rng(seed)
+    d = probes.shape[1]
+    w = rng.normal(size=(k, d))
+    w /= np.maximum(np.linalg.norm(w, axis=1, keepdims=True), 1e-12)
+    return np.tanh(probes @ w.T).sum(axis=1) / k
+
+
+def step_functional(state: DevState, probes: np.ndarray, y: np.ndarray, *,
+                    rel_gain: float = 0.02, prune_tol: float = 1e-9,
+                    max_cells: int = MAX_CELLS,
+                    guidance: str = "blind",
+                    val: tuple[np.ndarray, np.ndarray] | None = None
+                    ) -> tuple[DevState, dict | None]:
+    """一次功能驱动的发育判定。
+
+    顺序很重要：**先剪冗余，再判分裂**。否则复制出来的细胞会一直躺着，
+    下一步又被当成「候选」参与竞争。
+    """
+    l0 = task_loss(state, probes, y, val=val)
+    if l0 <= 0:
+        return state, None
+
+    # (1) 冗余细胞：去掉它对任务毫无影响
+    if state.n > MIN_CELLS:
+        worst_i, worst_gain = None, np.inf
+        for i in range(state.n):
+            g = marginal_gain(state, probes, y, i, val=val)
+            if g < worst_gain:
+                worst_i, worst_gain = i, g
+        if worst_i is not None and worst_gain <= prune_tol * l0:
+            trial = _prune(state, worst_i)
+            return trial, {"kind": "prune", "cell": worst_i,
+                           "loss_before": l0,
+                           "loss_after": task_loss(trial, probes, y, val=val),
+                           "gain": 0.0, "n_before": state.n, "n_after": trial.n,
+                           "accepted": True, "reason": "该细胞边际贡献 ≈ 0"}
+
+    # (2) 有增益的分裂：新细胞带正交接受域（`blind`）或梯度方向（`grad`）
+    if state.n < max_cells:
+        best = None
+        for i in range(state.n):
+            if guidance == "grad":
+                d = _guided_direction(state, probes, y, i)
+                trial = _split(state, i, direction=d) if d is not None else _split(state, i)
+            else:
+                trial = _split(state, i, probes=probes, orthogonalize=True)
+            l1 = task_loss(trial, probes, y, val=val)
+            gain = l0 - l1
+            if best is None or gain > best[1]:
+                best = (i, gain, trial, l1)
+        if best is not None and best[1] > rel_gain * l0:
+            i, gain, trial, l1 = best
+            return trial, {"kind": "split", "cell": i, "gain": float(gain),
+                           "rel_gain": float(gain / l0),
+                           "loss_before": l0, "loss_after": l1,
+                           "n_before": state.n, "n_after": trial.n,
+                           "accepted": True}
+
+    return state, {"kind": "none", "accepted": False,
+                   "reason": "没有细胞带来足够增益，且没有冗余细胞",
+                   "loss": l0, "n_before": state.n, "n_after": state.n}
+
+
+def develop_by_function(state: DevState, probes: np.ndarray, y: np.ndarray, *,
+                        rounds: int = 20, rel_gain: float = 0.02,
+                        prune_tol: float = 1e-9,
+                        guidance: str = "blind",
+                        val: tuple[np.ndarray, np.ndarray] | None = None) -> list[dict]:
+    """按功能缺口发育，返回事件日志。"""
+    log: list[dict] = []
+    seen: set[tuple] = set()
+    for r in range(rounds):
+        state, ev = step_functional(state, probes, y, rel_gain=rel_gain,
+                                    prune_tol=prune_tol, guidance=guidance,
+                                    val=val)
+        if ev is None:
+            break
+        ev["round"] = r
+        key = (ev["kind"], ev["n_before"], ev["n_after"])
+        if key in seen:                     # 同一个事件重复出现 = 在等价类之间跳
+            ev["accepted"] = False
+            ev["reason"] = "事件重复，判定为振荡"
+            ev["stop_reason"] = "oscillation"
+            log.append(ev)
+            break
+        seen.add(key)
+        log.append(ev)
+        if not ev["accepted"]:
+            break
+    return log
+
+
+# 公共别名：`e4p` 要显式对比「复制式 / 正交式 / 引导式」三种分裂，
+# 私有的 `_split` 不适合从实验里直接调。
+split_cell = _split
+prune_cell = _prune
