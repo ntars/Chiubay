@@ -15,7 +15,8 @@
 | T-RES-03b | DONE | `tests/test_structure.py` 21 项 |
 | T-RES-03c | DONE | `experiments/e4m_calibrate_tau.py`；`τ_V = 0.002708`、`τ_A = 0.2128` |
 | T-RES-03d | DONE | `experiments/e4n_two_way.py`；η² 结构 0.923 / 养育 0.007（固定参考参数） |
-| T-RES-03e | DONE | `src/child/develop.py` 215 行 + `tests/test_develop.py` 18 项 + `experiments/e4o_develop.py` |
+| T-RES-03e | DONE | `src/child/develop.py` 双层判据 446 行 + `tests/test_develop.py` 18 项 + `experiments/e4o_develop.py` |
+| T-RES-04 | DONE | 功能判据：`develop.py` 边际增益 + `tests/test_functional.py` 17 项 + `experiments/e4p_functional.py` + `docs/13-功能判据.md` 162 行 |
 
 ### T-RES-03 拆卡（手册要求 ≥4 子卡）
 
@@ -37,9 +38,34 @@
   但判据**只保证改动可见，不保证改得对**：A 组轨迹 `[4,5,6,5,4,3,2]`（长胖再瘦身），
   冗余分裂同样得 7.245。这是「未接功能后果」的直接后果，已写入 `docs/12` §7 限制 8。
 
+### T-RES-04 功能判据（超出原八卡，2026-12-01 追加）
+
+`e4o` 的结论是「④ 没有方向」。`e4p` 把它拆成两个可分别检验的命题，结论是后者：
+
+| 假设 | 结论 |
+|---|---|
+| 判据不灵，分不清有用/没用 | **否**，判据有牙齿 |
+| 分裂压根没产生新功能 | **是**，旧 `_split` 直接复用母细胞的 `w_ref[i]`，新细胞是纯复制 |
+
+三层实测（`runs/e4p/report.json`，`L₀ = 0.089273`）：
+
+- 复制式分裂边际增益 **`0.000e+00`**（列空间不变，是数学上的 0，不是「很小」）
+- 正交盲点 `1.978e-03`（占 `L₀` 2.22%）
+- 梯度引导 `7.286e-02`（**81.62%**，比盲点大 36.8 倍）
+
+发育轨迹：给梯度方向后 `n: 1→2→3→4→5→6` 后自行停下（增益 `0.853/0.128/0.070/0.064/0.076`），
+单调且递减 —— 这是 `e4o` 里完全没有的东西。修剪判据同步落地：人为塞复制细胞，`n 3→2`，
+损失 `0.089273→0.088838`。
+
+**边界**：梯度方向用了 `y`，是**有监督**的。本实验证明「给了方向它会用」，
+**不是**「发育能自己找到方向」。后者仍未解决，是 ④ 的下一个坎。
+
+顺带否掉一条旧假设：留出集在本装置下**不是必需件**（400 样本 / ≤12 个读出权重，
+训练与留出损失同步下降、无分叉）。保留为防御性设计。
+
 ## 断点
 
-八张卡全部完成。`T-RES-03` 的五个子卡（a–e）全部收口。
+九张卡全部完成（原八卡 + `T-RES-04`）。`T-RES-03` 的五个子卡（a–e）全部收口。
 
 ## 阻塞
 
@@ -51,13 +77,14 @@
   自研合规扫描 / 三个里程碑实验冒烟
 - 日志正文未取到：`GET /actions/runs/46601176377/logs` 返回 `403 Must have admin rights to Repository`
   （私有仓库日志需 admin）。替代证据是 API 的 `jobs[].steps[].conclusion`，全部 `success`。
+- 第二次提交 `15306cb` → run **46601446197**：`completed / success`。
 
 ## 证据
 
-- `python -m unittest discover -s tests` → `Ran 121 tests in 7.662s` + `OK`
+- `python -m unittest discover -s tests` → `Ran 138 tests in 6.940s` + `OK`
 - CI run 46601176377 → `completed success`，7 个步骤全 `success`
 - `python -m unittest tests.test_compliance` → `Ran 1 test` + `OK`
-- `find src -name '*.py' -exec cat {} + | wc -l` → `1831`；`tests` → `1822`；`experiments` → `6066`
+- `find src -name '*.py' -exec cat {} + | wc -l` → `2062`；`tests` → `2011`；`experiments` → `6341`；`docs` → `4939`
 - `experiments/e4a_is_this_training.py` → 非对称度 `1.1e-10`，exit 0
 - `experiments/e4j_retention.py` → same `0.003320` / diff `0.003047`
 - `experiments/e4l_env_definition_probe.py` → 换环境基 `0.613/0.355`（116×），`runs/e4l/report.json`
@@ -67,6 +94,8 @@
 - `experiments/e4n_two_way.py` → trained `0.038/0.717`、untrained `0.923/0.007`
 - `experiments/e4o_develop.py` → A 组轨迹 `[4,5,6,5,4,3,2]`（接受 6、拒绝 0）；真分裂 `D 7.245`；
   冗余分裂 `D 7.245`；关基数项 `D 0.487`；D 组三种探针集 `[[4,5,4,3,2],[4,5,6],[4,3,2]]` 一致 = False
+- `experiments/e4p_functional.py` → 复制增益 `0.000e+00` / 盲点 `1.978e-03`（2.22%）/ 梯度 `7.286e-02`（81.62%）；
+  梯度轨迹 `[1,2,3,4,5,6]` 后自停；冗余细胞 `n 3→2`；三条判据全 PASS
 
 ## 已知缺陷（必须与结论一起引用）
 
@@ -74,9 +103,11 @@
    一组落进 `effect < 1e-6`，所以 `e4f` 现在只能支撑弱命题「线性装置的行为后果比非线性
    装置小 120115 倍」。引用时带这两个实测值，不得写成 `effect < 1e-6`。
 2. **结构距离分不清有效/冗余分裂**：基数项让细胞数变化必然成为结构事件，这是取舍。
-3. **④ 发育没有方向**：`step()` 只判「改动是否可见」，不判「改动是否更好」。`e4o` 实测
-   轨迹 `[4,5,6,5,4,3,2]` —— 先长胖到 6 个细胞再连锁剪回 2，冗余分裂与有效分裂同样通过。
-   接功能后果之前，`develop.py` 不得被当作「发育机制」引用。
+3. **④ 的方向来自有监督信号**（2026-12-01 更新）：功能判据已补（`docs/13`），
+   `step_functional()` 现在同时判「改动可见」与「改动有用」。`e4p` 实测给梯度方向后轨迹
+   `[1,2,3,4,5,6]` 后自停 —— 有方向了。**但梯度方向用了 `y`**，所以证明的是
+   「给了方向它会用」，**不是**「发育能自己找到方向」。无监督时的方向来源仍未解决，
+   `develop.py` 不得被当作「自发发育机制」引用。
 4. **结构测量依赖探针集**：`e4o` D 组三种探针集给出 `[4,5,4,3,2]` / `[4,5,6]` / `[4,3,2]`，
    不一致。跨实验比较结构距离时必须同时说明探针集。
 5. **`SPLIT_SCALE = 0.9` 无标定依据**：0.1 会造成二十步振荡，0.9 是试出来的，不是推导的。
