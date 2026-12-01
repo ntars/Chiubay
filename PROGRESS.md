@@ -78,6 +78,12 @@
 - 日志正文未取到：`GET /actions/runs/46601176377/logs` 返回 `403 Must have admin rights to Repository`
   （私有仓库日志需 admin）。替代证据是 API 的 `jobs[].steps[].conclusion`，全部 `success`。
 - 第二次提交 `15306cb` → run **46601446197**：`completed / success`。
+- 功能判据提交 `e0ee86f` → run **46604628643**：**failure**（步骤 5「单元测试」）。
+  日志 API 仍 403，改用 `check-runs/{id}/annotations` 才拿到失败名；
+  为此给 workflow 加了失败用例上报（`02525e8`）。
+- `02525e8` → run **46607412486**：failure，annotation 报出
+  `ERROR: test_shift_is_never_silently_zero`。
+- 浮点边界修复 `61df3a1` → run **46611838369**：`completed / success`。
 
 ## 证据
 
@@ -96,6 +102,17 @@
   冗余分裂 `D 7.245`；关基数项 `D 0.487`；D 组三种探针集 `[[4,5,4,3,2],[4,5,6],[4,3,2]]` 一致 = False
 - `experiments/e4p_functional.py` → 复制增益 `0.000e+00` / 盲点 `1.978e-03`（2.22%）/ 梯度 `7.286e-02`（81.62%）；
   梯度轨迹 `[1,2,3,4,5,6]` 后自停；冗余细胞 `n 3→2`；三条判据全 PASS
+
+## CI 失败复盘（2026-12-01）
+
+一次真实红：`test_shift_is_never_silently_zero` 用 `radius=(0.80, 0.85, 0.88)`，
+而 `make_shift` 的 `max_radius` 也是 0.88。`make_env(radius=0.88)` 归一化后的谱半径
+算成 `0.8799999999999978` 还是 `0.8800000000000001` 取决于 BLAS ——
+macOS(Accelerate) 不抛、CI(OpenBLAS) 抛 `ValueError`。**同一个用例换台机器就红，
+这是判据缺陷。** 修法：实现侧 `spec_a >= max_radius - 1e-9`，测试侧改用严格低于
+上限的 radius，并新增一条断言贴边环境必须抛异常（补上原先零覆盖的 `raise`）。
+
+教训：**边界值不能进主用例**。要么离边界留出可测间隔，要么专门测边界行为。
 
 ## 已知缺陷（必须与结论一起引用）
 
