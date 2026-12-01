@@ -1,0 +1,56 @@
+name: 测试与合规
+
+# 触发条件：
+# - main 分支有新提交
+# - 允许手动触发（研究仓库的提交节奏不固定，有时想验证一次历史提交）
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: 单元测试
+    runs-on: ubuntu-latest
+    # 现有实验最长 60,000 步、分钟级；30 分钟是熔断上限，不是预期耗时
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          # 与开发环境一致：本机实测 Python 3.13.12
+          python-version: '3.13'
+
+      - name: 安装依赖
+        # requirements.txt 只有一行（numpy>=2.0,<3），装它不会引入任何 ML 库
+        run: pip install -r requirements.txt
+
+      - name: 单元测试
+        # 82 项，其中 32 项是「防止自己骗自己」的不变量判据：
+        # 判据不得平凡通过 / 信号必须大于噪声底 / 恒定 η 不得收敛 /
+        # A3 与 A5 必须测不同细胞 / LMS 必须是梯度场。
+        # 这 32 项是全项目最有价值的资产 —— 它们会在下次有人说
+        # 「我做出了不是训练的东西」时当场反驳。
+        # 它们此前从未被自动执行过。
+        run: python -m unittest discover -s tests -v
+
+      - name: 自研合规扫描
+        # tests/test_compliance.py 已经包含这一项（用 ast 扫 src/ 下的
+        # import，黑名单是 torch/tensorflow/jax/transformers/sklearn/
+        # gymnasium/autograd/keras）。单独再列一步是因为：
+        # 如果它失败，报错会被埋在 82 项测试的输出里，看不出是这个原因。
+        run: python -m unittest tests.test_compliance -v
+
+      - name: 三个里程碑实验冒烟
+        # 测试只覆盖单元层。三个里程碑实验是端到端可运行性的唯一证据：
+        # m0_xor 必须真的学会 XOR（100%），m1_lse 必须跑出分化与消融，
+        # m2_s0 必须跑通 S0 训练循环。
+        # 不检查具体数值 —— 那些数字随 seed 与 BLAS 实现变化，写死会在 CI 上随机红。
+        # 只检查「能跑完且退出码 0」。
+        # 注意：tests/*.py 用 `from src...` 导入，cwd 必须是仓库根。
+        run: |
+          python experiments/m0_xor.py
+          python experiments/m1_lse.py
+          python experiments/m2_s0.py

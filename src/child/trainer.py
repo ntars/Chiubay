@@ -3,7 +3,12 @@
 警告（ADR-002）：
     本模块用的是 1992 年的策略梯度：折扣回报 G_t、log π(a|s) × advantage、
     对策略反向传播。它不属于本项目的自研机制，只用于报告中的对照组。
-    **不要在此文件上继续演进。** 主线见 `world_model.py` / `planner.py`。
+    **不要在此文件上继续演进。** 曾经这里是「主线见 world_model.py /
+    planner.py」——但 2026-11-27 的 v4.3 判定把那条 MDP 路线整条判死，
+    2026-12-01 按该判定删除了那四个文件（agent / world_model / planner /
+    drives，581 行）。当前唯一有代码的机制是 `lse.py`（③ 认同环），
+    但它已被判为 CONVENTIONAL（见 docs/11）。
+    也就是说：**这个仓库现在没有「主线」可指**。新东西还没写出来。
 
 不依赖任何 RL 框架。log_probs 由自研 Tensor 产生，梯度经手写反向传播回 LSE。
 """

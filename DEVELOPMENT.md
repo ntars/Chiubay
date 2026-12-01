@@ -1,302 +1,300 @@
-# 玖白（Chiubay）开发手册 v1.0
+# 玖白（Chiubay）开发手册 v4.3
 
-> **本手册是 v1.0 历史快照，尚未按 v4.2 两周期架构重写。** 其中 M1/M2 的模块与测试数、
-> 以及以 M0/M1/M2 为主线的叙述，均反映定稿当时的状态；当前权威是
-> [两周期架构 v4.2](docs/09-两周期架构.md) 与 [与训练的边界](docs/11-与训练的边界.md)，
-> 实时测试数以 `python3 -m unittest discover -s tests` 的输出为准（当前 82 项）。
+> **最后核对：2026-12-01。** 每个数字都标了出处；标「实测」的，是我在 `911f8e2` 上当场跑过并贴了输出。
 >
-> 中文名「玖白」是一个完整的名字；英文名 Chiubay 为威妥玛式音译变体，读 "chew-bay"。
-> 本手册以 [边界说明书](docs/00-边界说明书.md) 为最高约束。
-> v0.x 的 PyTorch/gymnasium/MPS 内容已全部作废。
+> | 事实 | 命令 | 2026-12-01 输出 |
+> |---|---|---|
+> | 121 项测试 | `python -m unittest discover -s tests` | `Ran 121 tests in 11.186s` + `OK` |
+> | `src` 1837 行 / `tests` 1822 行 | `find <dir> -name '*.py' -exec cat {} + \| wc -l` | `1837` / `1822` |
+> | ③ 是训练 | `python experiments/e4a_is_this_training.py` | 非对称度 `1.1e-10`，exit 0 |
+> | Python / NumPy / HEAD | `python -V` / `pip show numpy` / `git rev-parse --short HEAD` | `3.13.12` / `2.5.5` / `911f8e2` |
+>
+> 本文件是**代码手册**：怎么改、怎么验、什么不许碰。项目介绍看 `README.md`，架构看 `docs/09`，判决看 `docs/11`。**冲突时以能重跑的命令输出为准，并改掉另外三个文件。**
 
----
+## 1. 项目一句话与硬约束
 
-## 0. 阅读顺序
+### 1.1 一句话，以及它现在的成绩
 
-| 顺序 | 文档 | 作用 |
+> 同一个初始结构，在不同养育方式下，会长成**可测量的不同成年形态**；
+> 且这种差异一旦形成，就**不能被后期训练抹平**。（`docs/09` §0）
+
+为了让这句话可测，`docs/09` 提出六个互为前提的环。**成绩：六环只有 ③ 有代码，而 ③ 被判为普通训练。**
+
+| 事实 | 实测 / 出处 | 重跑命令 |
 |---|---|---|
-| 1 | `docs/00-边界说明书.md` | 目标、硬约束、不可行项、G0–G3 |
-| 2 | `docs/01-养育大纲.md` | 按发育阶段 S0–S5 的方案 |
-| 3 | 本手册 | 怎么写代码、怎么验收 |
-| 4 | `docs/02-M0验收记录.md`、`docs/03-M1验收记录.md` | 已验证的结论与踩坑 |
+| ③ 的更新场是梯度场 | 雅可比非对称度 `1.1e-10`，与解析 MSE 梯度差 `5.5e-10` | `e4a_is_this_training.py` |
+| 所以「无全局损失、纯局部」不成立 | 它精确最小化 `L = mean(‖y−Wx‖²)` | 同上，输出第 2 段 |
+| 分层与闭锁不改变场的性质 | 逐坐标正缩放后非对称度仍 `1.2e-10` | 同上，输出表格 |
+| 四次「加非保守项」全失败 | 原因结构性：梯度与旋转共享同一批参数 | `docs/11` §12.5 |
+| A5 被闭锁单调削弱 | `D_lock=0` → `+0.2780`；`0.10` → `+0.0925`；`0.15` → `−0.0192` | `e3f_verdict.py` 段 [1] |
+| A3/A5 同 seed 同时通过 `3/10` | A3 通过率 60%、A5 70%，联合 30% < 独立上界 42% | `e3f_verdict.py` 段 [2][3] |
+| 结构距离未定义 / 死亡判据不存在 | I3/A4/E5 全堵在这里；⑥ 因此无法验收 | `docs/10` §6-1、§6-2 |
 
----
+**这个项目在「机制是新的」这一点上成绩为零。** 剩两样有价值的东西：把「什么不算创新」
+钉死的判据（`docs/11`），以及 32 项机器可检验的不变量（`tests/test_e3_invariants.py`）。
 
-## 1. 项目定义与硬约束
+### 1.2 不可让渡约束
 
-| 项 | 约定 |
+| ID | 约束 |
 |---|---|
-| 目标 | 人级 AGI 为**方向**，不是当前交付承诺；报告只写“验证了什么” |
-| 交付 | L 层：本机机制验证（<10M，上限 1B/极限 3B）；S 层：单机规模阶段 |
-| 形态 | 单人全栈自研，每周约 20h，周期 10 年+ |
-| 自研边界 | 架构、学习规则、训练循环、评估协议自研；Python/NumPy 仅作数学运算器 |
-| 禁用 | torch、TensorFlow、JAX、transformers、sklearn、gymnasium、预训练权重 |
-| 基础设施例外 | BLAS 与驱动允许，需 ADR（见 `docs/adr/ADR-001-blas-exception.md`） |
-| 本机 | Apple M5 Max / 40 核 GPU / 128 GiB 统一内存 / 无 CUDA、无集群 |
+| H1 | 人级 AGI 是方向，不是本阶段交付承诺 |
+| H2 | 全栈自研：架构、学习规则、训练循环、评估、张量引擎、算子 |
+| H3 | 无预训练权重、不蒸馏现成模型参数 |
+| H4 | 本机单人；不接外部集群、不外包核心工程 |
+| H5 | 固定 seed / 配置，结果可重跑 |
+| H6 | 诚实标注：不宣称达成 AGI，能力缺口公开 |
 
-**量级事实**：本机约 10¹⁴ FLOPS；人级基座需 10²⁴–10²⁶ FLOPs，差 4–6 个数量级。这是物理边界，不是优化问题。
+冲突裁决：`H3 > H2 > H6 > H4 > H1 > soft`。**诚实高于目标。**
 
----
+### 1.3 依赖白名单与黑名单
 
-## 2. 快速开始
-
-```bash
-cd "/Users/ntars/Documents/Github/Chiubay"
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt          # 目前只有 NumPy
-.venv/bin/python -m unittest discover -s tests -v  # 定稿时 30 项，当前 82 项
-.venv/bin/python experiments/m0_xor.py             # XOR 100%
-.venv/bin/python experiments/m1_lse.py             # 分化 + 消融，报告入 runs/m1_lse/
-```
-
-**环境就绪标准**：`import numpy` 成功；`src/runtime/` 与 `src/child/` 中黑名单 import 为 0。
-
----
-
-## 3. 开发环境（本机实测基线）
-
-| 项 | 值 |
+| | 内容 |
 |---|---|
-| 系统 | macOS 27.2.1（26B131），arm64 |
-| 芯片 | Apple M5 Max，40 核 GPU，Metal 4 |
-| 内存 / 磁盘 | 128 GiB 统一内存 / ~2.6 TiB 可用 |
-| Python | venv 内 3.13.12；系统另有 3.15.2、3.9.6 |
-| 已装 | NumPy 2.5.5、pip 26.3 |
-| GPU 后端 | 无 CUDA；张量栈为单线程 NumPy，多线程留到 S 层 |
+| 允许 | 标准库；`httpx`/`requests`；`matplotlib`；NumPy——**仅用于**内存块、索引、形状操作、逐元素运算 |
+| 基础设施例外 | BLAS / Metal 驱动。矩阵乘的底层 BLAS 调用不算「智能机制」，否则 L 层吞吐降 100 倍以上（`docs/adr/ADR-001-blas-exception.md`） |
+| 禁止 | `torch`、`tensorflow`、`jax`、`transformers`、`sklearn`、`gymnasium` 及任何 RL 框架；预训练权重；自动微分库；分布式框架 |
+| 必须自写 | 张量类、计算图/梯度、矩阵乘调度、Softmax、LayerNorm、Adam、checkpoint、课程采样器、评估器 |
 
-> 目录改名后 `.venv/bin/*` 的 shebang 与 `pyvenv.cfg` 会失效。用 `.venv/bin/python -m pip` 可绕过；彻底修复见 §13。
+`requirements.txt` 只有 `numpy>=2.0,<3`。**加第二行需要 ADR。** 合规由 `tests/test_compliance.py` 用 `ast` 扫 `src/` 的 import 强制执行（黑名单：`torch/tensorflow/jax/transformers/sklearn/gymnasium/autograd/keras`）。
 
----
+**量级事实**：本机约 10¹⁴ FLOPS，人级基座需 10²⁴–10²⁶ FLOPs，差 4–6 个数量级。这是物理边界，不是优化问题。所以本项目的交付物是**机制验证**，不是模型。
 
-## 4. 仓库结构与约定
+## 2. 这个项目现在能让你做什么
 
-```
-Chiubay/
-├── docs/                    边界说明书、养育大纲、里程碑验收、ADR
-├── src/runtime/             Tensor、算子、Module、优化器、序列化、损失
-├── src/child/               LSE、分化指标、GridWorld、Trainer
-├── tests/                   单元 / 梯度 / 吞吐 / 合规 / 分化测试
-├── experiments/             可运行实验入口
-├── runs/                    实验产物（gitignore）
-├── DEVELOPMENT.md           本手册
-└── README.md                项目主页
-```
+### 2.1 不能
 
-约定：
-- 模块内不 import 任何 ML 库；CI 由 `tests/test_compliance.py` 扫描。
-- 每个实验入口接受 `seed`，结果写 `runs/<name>/report.json`。
-- 文档数字必须来自实测，不写估计值。
+**不能让你「上手做一件事」。** 唯一有代码的机制已被判 `CONVENTIONAL`，新机制还没写。`m0_xor.py`（XOR 100%）、`m1_lse.py`（MI 0.53→0.97）、`m2_s0.py`（S0 端到端）都能跑，但它们是**自研栈的工程验证**——跑通只证明「手写张量栈能用」，不证明任何关于养育的事。
 
----
+### 2.2 能：验证我是不是在骗你
 
-## 5. 核心模块开发指南
+1. **看数学判决**（约 8 秒）：`.venv/bin/python experiments/e4a_is_this_training.py`
+   给出非对称度 `1.1e-10` 与解析梯度差 `5.5e-10`，结论句原文：「当前 ③ 就是『一层线性回归 +
+   SGD + 学习率退火 + 冻结表』。Widrow–Hoff 1960。不是创新。」
 
-### 5.1 Tensor（`src/runtime/tensor.py`）
+2. **看判据怎么被钉死**：`.venv/bin/python -m unittest tests.test_e3_invariants -v`。
+   `TestCriteriaAreNotTrivial::test_signal_exceeds_noise_floor` 把「信号小于误调地板」
+   **钉进断言**（实测 `noise/signal > 1.0`）；`TestNotJustTraining` 用雅可比对称性判
+   「是不是训练」，**期望值是「确实是训练」**——哪天有人做出非保守规则，它会失败并提醒改写 `docs/11`。
 
-手写反向传播，NumPy 只负责内存块与底层 BLAS。
+3. **看我改判过几次**：`docs/10` §10.1（「30k–100k 步」是把误调地板读成收敛时间）与
+   §10.4（「并存」是拿不同参数的两个最好值拼表）。**从不改判的记录不可信。**
 
-接口：`+ - * / @ **`、`relu sigmoid tanh exp log reciprocal softmax`、
-`sum mean reshape transpose`、`backward()`、`detach()`、`numpy()`。
+## 3. 代码地图
 
-规则：
-- 广播梯度必须经 `_unbroadcast` 缩回原形状。
-- `backward()` 遍历拓扑时跳过 `grad is None` 的常量分支。
-- `transpose(axes)` 的反向用**逆置换** `np.argsort(axes)`；原实现只对自逆置换正确，已修。
+`src` 1837 行、`tests` 1822 行、`experiments` 6077 行。规模小是刻意的：价值在判据不在代码量。
 
-### 5.2 Module / Optimizer（`src/runtime/nn.py`、`optim.py`）
+### 3.1 `src/runtime/` — 自研张量栈（必须自写，机制上 `CONVENTIONAL`）
 
-- `Module.named_parameters()` 遍历 `__dict__`，递归处理 Module 与 list/tuple。
-- `Module.__call__(*args, **kwargs)` 透传，LSE 的 `return_stats` 依赖它。
-- `SGD`、`Adam` 的动量数组在构造时按参数 dtype 分配；改 dtype 后需重建优化器。
-- `LayerNorm` 只用 `mean` / `pow`，不调用外部实现。
+`tensor.py` 308（手写反向传播、`backward/detach/numpy`、`transpose` 反向用逆置换 `np.argsort(axes)`）、
+`nn.py` 86（`Module` 递归 `__dict__` 取参、`Linear`、`LayerNorm`）、`optim.py` 49（`SGD`/`Adam`）、
+`losses.py` 44（`mse`/`log_softmax`/`cross_entropy`）、`serialization.py` 32（npz checkpoint）。
+广播梯度经 `_unbroadcast` 缩回；`backward()` 跳过 `grad is None` 的常量分支。
 
-### 5.3 LSE 层（`src/child/lse.py`）
+### 3.2 `src/child/` — 机制层
 
-```
-x [B,D] → ExpertBank → H [B,N,M]
-        → Gate       → w [B,N]（Top-K 稀疏，mask 为常数）
-        → LinkageBridge → H' [B,N,M]（可选）
-        → Σ w·H' → LayerNorm → Decoder → [B,out]
-```
+| 文件 | 行 | 是什么 | 状态 |
+|---|---|---|---|
+| `lse.py` | 186 | ③ 的载体：`ExpertBank → Gate(Top-K) → LinkageBridge → Σw·H' → LayerNorm → Decoder` | **`CONVENTIONAL`** |
+| `metrics.py` | 143 | `normalized_entropy`（按 log k）、`soft_mutual_information`、`routing_consistency`、`routing_gain`、`summarize_route` | 工具，保留 |
+| `gridworld.py` | 236 | 8×8、16 维状态、5 动作、规则奖励；接口似 gymnasium 但自己实现 | 工具，保留 |
+| `trainer.py` | 192 | REINFORCE 对照基线（ADR-002 授权） | **保留，不许在此文件上继续演进** |
+| `stats.py` | 54 | IQM 定义修正 | 工具，保留 |
+| `structure.py` | 286 | 结构距离（`docs/12`）：精确 Wasserstein + 谱距离 + 噪声底 + 基数项 | 21 项测试，τ 已标定 |
+| `develop.py` | 221 | ④ 分裂/修剪骨架：判据用结构距离，不过 3τ 就回滚 | 18 项测试，**未接功能后果；轨迹无方向（`[4,5,6,5,4,3,2]`），不得当「发育机制」引用** |
 
-| 开关 | 默认 | 说明 |
+两个踩坑结论：`top_k` **必须 ≥2**（k=1 时 softmax 是 one-hot，jacobian `s(δ−s)` 恒 0，
+门控梯度精确为 0）；`use_bridge` 默认 `False`（单任务无增益，桥引入噪声）。
+
+**已删除 2026-12-01**：`agent.py`、`world_model.py`、`planner.py`、`drives.py`，共 581 行。
+MDP 框架遗留，外部零引用。**别再照着 `docs/05`（已作废）的 Inner Screen 设计往回加。**
+
+### 3.3 `tests/` 100 项 / `experiments/` 23 个
+
+测试分布：`test_e3_invariants` 32 项（**最值钱的资产**）、`test_lse` 21、`test_structure` 21、`test_develop` 18、
+`test_gridworld` 11、`test_trainer` 8、`test_tensor` 6、`test_throughput`/`test_mlp_xor`/`test_compliance`/`test_checkpoint` 各 1。
+
+| 实验组 | 文件 | 状态 |
 |---|---|---|
-| `top_k` | 2 | **必须 ≥2**。k=1 时门控梯度精确为 0（见 §13） |
-| `use_bridge` | False | 单任务无增益（见 §13）；组合任务再验 |
-| `use_gate_scaled_qk` | True | 桥的 Q/K 由门控权重缩放；禁止退化成 `attn(H,H,H)` |
-| `mask_inactive` | True | 屏蔽未激活专家的 key |
-| `norm` | True | 聚合后 LayerNorm |
+| 里程碑 | `m0_xor`、`m1_lse`、`m2_s0` | 可跑，工程验证 |
+| E3 判决链 | `e3_identity`、`e3c_*`、`e3d_*`、`e3e_redesign`、`e3f_verdict`、`e3v3_core` | `e3f_verdict` 是 A3/A5 判决入口 |
+| E3 反例 | `e3_identity_v1_retracted`、`e3_identity_v3` | 结论撤回，代码留作反例 |
+| E4 判决与失败改造 | `e4a_is_this_training`、`e4b_nonconservative`、`e4c_fix_confounds`、`e4d_bounded_rotation` | `e4a` 核心；后三个见 `docs/11` §12.5 |
+| E4 结构 | `e4e_*`、`e4f_gauge_theorem`、`e4g_gauge_escape`、`e4i_escape_gauge` | 见 §5.2；`e4f` 结论段已改为按判定输出 |
+| E4 保留/敏感 | `e4h_retention`、`e4j_retention`、`e4k_sensitivity` | `e4j` 的「异常！」已判（§5.2）；`e4k` 是 shift 灵敏度扫描 |
+| E4 判定探针 | `e4l_env_definition_probe` | 判 `e4j` 异常：换环境基后 db 0.003→0.613 |
 
-`forward(x, return_stats=True)` 返回 `(out, stats)`；stats 含
-`gate_probs`、`mask`、`entropy`（按 log N）、`entropy_k`（按 log k）、`active`、`expert_usage`。
+## 4. 测试规范
 
-`build_default_lse()`：88,528 参数，batch 64 约 674 steps/s（含桥）。
+### 4.1 三层
 
-### 5.4 分化指标（`src/child/metrics.py`）
-
-- `normalized_entropy(p, top_k=k)`：G0 口径必须按 **log(k)** 归一化。
-- `soft_mutual_information(p, labels)`：类条件平均路由分布算 bit 数，不依赖 argmax。
-- `routing_consistency(p, labels)`：类内样本与类均值分布的余弦相似度。
-- `routing_gain(p, labels)`：一致性减去全局基线。**均匀路由时会虚高到 ~1，必须用这个口径**。
-- `summarize_route(p, labels, top_k)`：一次算全部门槛。
-
-**禁止**用 `argmax` 直接算一致性：k≥2 时两个专家概率接近，top1 会随机抖动。
-
-### 5.5 GridWorld（`src/child/gridworld.py`，M2）
-
-- 8×8 网格，1 目标、0–3 障碍、1 可推物体；16 维状态向量。
-- 5 个离散动作：上、下、左、右、交互。
-- 规则奖励：到达目标 +1；每步 -0.01；撞墙 -0.05；推箱 +0.1；箱到目标 +0.5。
-- 接口：`reset() -> np.ndarray(16,)`；
-  `step(a) -> (obs, reward, terminated, truncated, info)`；
-  `render() -> str`。
-- 与 gymnasium 接口相似但**自己实现**，不 import。
-
-### 5.6 Trainer（`src/child/trainer.py`，M2）
-
-- REINFORCE：一个 episode 一条轨迹，episode 末按折扣回报更新。
-- `log_probs` 必须是 Tensor（梯度入口）；回报用 NumPy 计算后作常数。
-- 需要 `runtime/losses.py` 的 `log_softmax`；采样动作用 numpy `random.choice`。
-- 每 N 个 episode 记录：平均回报、专家熵、MI、一致性、吞吐。
-
----
-
-## 6. 配置与实验管理
-
-实验配置写在 `experiments/*.py` 顶部常量，不引入配置框架。
-每次实验必须记录：seed、步数、batch、学习率、模型开关、参数量、吞吐、指标。
-结果写 `runs/<name>/report.json`，`runs/` 已 gitignore。
-
----
-
-## 7. 开发工作流
-
-1. 改代码前先加测试；梯度相关改动必须过有限差分。
-2. 跑 `.venv/bin/python -m unittest discover -s tests -v`。
-3. 跑对应 `experiments/*.py`，数字写入 `docs/0N-Mx验收记录.md`。
-4. 新决策写 ADR 或更新 `docs/00-边界说明书.md`。
-5. 禁止跳阶段：M(n) 未验收，不开 M(n+1) 的正式任务。
-
----
-
-## 8. 测试规范
-
-| 层 | 内容 |
+| 层 | 判据 |
 |---|---|
-| 算子 | 有限差分 vs 解析梯度，float64，误差 <5e-4 |
-| 模块 | 形状、稀疏性、开关消融、统计口径 |
-| 合规 | `src/` 黑名单 import = 0 |
-| 吞吐 | 固定 batch 与 seed，报告 steps/s |
-| 分化 | 合成簇训练前后 MI/一致性对比 |
-| 复现 | 5 seeds（G0 要求，M2 补齐） |
+| 算子 | 有限差分 vs 解析梯度，float64，误差 <5e-4（`test_tensor.py`、`test_mlp_xor.py`） |
+| 不变量 | 32 项「防止自己骗自己」的判据（`test_e3_invariants.py`） |
+| 合规 | `ast` 扫 `src/` 黑名单 import = 0（`test_compliance.py`） |
 
----
+### 4.2 32 项不变量分 10 个类
 
-## 9. 里程碑与验收
-
-| 里程碑 | 状态 | 内容 |
-|---|---|---|
-| M0 自研栈 | ✅ | Tensor/Module/Adam/checkpoint；10 项测试；XOR 100% |
-| M1 LSE 核心 | ✅ | Expert/Gate/Bridge/指标；20 项测试；分化 MI 0.53→0.97 bit |
-| M2 沙盒与训练 | ✅ | GridWorld + REINFORCE + S0 端到端 + 5 seeds；50 项测试 |
-| M3 语言与组合 | ⏳ | 序列模块 + 组合任务 + 桥的再验 |
-| M4 自主改写 | ⏳ | 影子副本、分裂/合并、审计 |
-
-### G0 门槛（当前对照）
-
-| 条件 | 实测 | 状态 |
-|---|---|---|
-| 黑名单 import = 0 | 通过 | ✅ |
-| 归一化熵 0.4–0.9（按 log k） | 0.583 | ✅ |
-| MI > 0.1 bit | 0.968 | ✅ |
-| 路由增益 > 0.1 | 27.2% | ✅ |
-| 吞吐 ≥200 steps/s（含沙盒） | 6,111（含环境+反向） | ✅ |
-| 5 seeds 可复现 | IQM -0.021，std 0.31 | ❌ M2.1 修复 |
-| 参数 <1M | 88,528 | ✅ |
-
-G0 尚未通过。唯一阻塞项：5 seeds 方差过大，见 `docs/04-M2验收记录.md` §4.3。
-
-### 阶段表（与养育大纲对应）
-
-| 阶段 | 焦点 | 进入条件 |
-|---|---|---|
-| S0 感知运动 | 8×8 网格、目标导向、专家分化 | G0 通过 |
-| S1 多模态 | 颜色/形状/声音关联 | S0 泛化达标 |
-| S2 语言萌芽 | 符号映射、指令执行 | 序列模块通过消融 |
-| S3 社交 | 同伴、轮流、合作 | 能力矩阵 ≥2 级 |
-| S4 自主目标 | 好奇心、自设目标 | 探索覆盖率达标 |
-| S5 自我修改 | 影子副本、架构改写 | 回滚 100%、审计 100% |
-
-S6（人级基座）不做；受物理边界限制，在说明书中明确标注。
-
----
-
-## 10. 安全与对齐开发规范
-
-- 硬约束写进奖励与 Guardian，不得通过配置关闭。
-- 任何架构自修改先在影子副本验证，禁止直接改主模型。
-- 修改需记录：改了什么、为什么、回滚快照、验证结果。
-- Parents 为纯 API 时，数据脱敏后可出本机；其参数不得进入 Child。
-
----
-
-## 11. 监控与可解释性
-
-每个 episode 至少记录：回报、步数、专家使用分布、门控熵、MI、一致性。
-每 100 episode 输出一次文本渲染的网格，人工确认行为没有奖励黑客。
-所有指标写入 JSON，禁止只打终端日志。
-
----
-
-## 12. 性能预算（实测）
-
-| 配置 | steps/s |
+| 类 | 作用 |
 |---|---|
-| 默认 LSE，batch 64，含桥 | 674 |
-| S0 训练（含环境+反向，batch 1） | 6,111 |
-| 8 专家×16 维，无桥 | 3,912 |
-| 8 专家×16 维，含桥 | 1,604 |
-| 小 MLP（M0） | 18,590 |
+| `TestRatchetDrivers` | 棘轮驱动量必须是**环境暴露量**，不是状态量 |
+| `TestEnvironmentStability` | 环境稳定性 bug 的回归（曾导致整轮假结论） |
+| `TestLearningRuleActuallyLearns` / `TestLayeringIsReal` / `TestGateIsNotNoOp` | 学习不得塌向零；分层必须是不同的 η 而非同一个换名字；gate 不得是空操作 |
+| `TestCriteriaAreNotTrivial` | 4 项：A5 需有意义效应量、imprint 有界 `[-1,1]` 且端点正确、无无界比值、**信号须大于噪声底** |
+| `TestLockingConflictsWithLearning` | 闭锁/η 衰减/学习精度的真实关系（原注释的「20–100 倍冲突」已被推翻） |
+| `TestMeasurementIsNotConfounded` | 剂量与巩固时间不得混淆（旧 A3 的 `0.0057` 就是混了这两者） |
+| `TestNoGlobalLoss` | 字符串扫描，**最弱一层**：只证明「没写这些词」，不证明「没有目标函数」 |
+| `TestNotJustTraining` | 雅可比对称性，**最根本**；当前期望值是「确实是训练」 |
 
-G0 的 200 steps/s 是**含环境步进**的口径，必须用 M2 实测替换。
+### 4.3 硬规则
 
----
+- **不许放宽 `test_e3_invariants.py` 的断言来让某个结论成立。** 断言失败意味着「结论错了」
+  或「装置改了」，不意味着「断言太严」。
+- 改梯度相关代码必须过有限差分；新增判据先于新增实现。
+- 测试里的字面值（`0.022`、`1.1e-10`）是**实测记录**，不是阈值承诺；装置变了要同时改断言与注释并说明原因。
 
-## 13. 故障排查
+## 5. 怎么加新东西
 
-| 现象 | 原因 | 处理 |
+### 5.1 顺序
+
+1. **先过判据**。`docs/11` §12.1：更新场 `F(W)` 的雅可比若对称，就存在 `L` 使 `F = −∂L/∂W`，
+   那就是训练。**不要写一个换名字的训练循环。**
+2. **先写不变量判据，再写实现。** 判据要能在实现错误时失败，不能只作装饰。
+3. **结构模块先有接口**：`structure.py` 已按此落地（`structure_distance` / `noise_floor` /
+   `is_structure_changed`，四问见 `docs/12` §3），**但 τ 尚未实跑标定**——先标定再开 ④。
+4. **新结论同时更新三处**：`docs/09` §8、`docs/10` §7、`README.md` 十五章。
+5. **写进 `docs/0N-*验收记录.md` 的数字必须来自 `runs/<name>/report.json`**，不能手抄终端。
+
+### 5.2 ③ 想「不是训练」必须做到什么
+
+`F` 必须含**不可积分量**（`curl ≠ 0`），使系统不可能收敛到任何单一 `L` 的极小点。最自然的
+不可积结构是反对称耦合——这类动力学没有极小点，只有**极限环**。
+
+| | 训练的终态 | 极限环的终态 |
 |---|---|---|
-| `k=1` 门控完全不更新 | softmax 为 one-hot，jacobian `s(δ-s)` 恒 0 | 用 `k≥2`；必要时 straight-through |
-| 联动桥比无桥更差 | 单任务无需跨专家通信，桥引入噪声 | 默认 `use_bridge=False`，组合任务再验 |
-| 一致性虚高到 99% 但 MI 接近 0 | 路由完全均匀，样本与类均值同向 | 改看 `routing_gain`，见 §5.4 |
-| 5 seeds 中部分不收敛 | REINFORCE 无 baseline、地图每轮随机 | M2.1：advantage + 固定地图课程 |
-| 熵永远不进 0.4–0.8 | 按 log(N) 归一化且 k 小 | 改按 log(k) |
-| 换位后 `.venv/bin/pip` 报错 | shebang 指向旧目录 | `.venv/bin/python -m pip` 可用；或批量替换 `.venv/bin/*` 与 `pyvenv.cfg` 里的旧路径 |
-| 梯度有限差分不通过 | 常量分支 grad 为 None、transpose 用错逆置换 | 见 §5.1 |
+| 参数 | 不动点，不再变 | 一直动 |
+| 可塑性 | 随 η→0 消失 | **永不消失** |
+| 早期经历 | 写进终点的位置 | 写进环的**相位** |
 
----
+若 ③ 建在极限环上，A3 与 A5 不再矛盾：A3 = 相位被早期养育锁定，A5 = 环还在转。**参数冻结做不到（冻结同时杀死 A5）；相位锁定不杀死可塑性。** 四次「在梯度上加反对称项」全部失败，原因相同：梯度与旋转共享同一批参数，必然互毁。唯一未被否证的方向：**参数负责学，结构负责动，两者用不同自由度。**
 
-## 14. 术语表
+结构这一侧两个硬约束来自实测（2026-12-01）：`e4f` 装置 A（线性 + 乘性门控）`MSE 0.002986 → 0.002987`、`effect = 4.84e-04`（5 seeds 中位 `4.33e-04`），装置 B（`tanh(c·w·x)`）`0.002983 → 0.176313`、`effect = 5.81e+01` —— **线性下结构被吸收，非线性下有实质后果**；`e4g` 独立支撑同一方向（`effect = 58`）。`e4f` 结论段的硬编码已修（2026-12-01）：现在按 `verdict` 分支输出，实测 `effect = 4.84e-04` **不满足** `GAUGE_TOL = 1e-6`，所以它输出的是「本装置不能支持『线性下是规范自由度』这个强命题，只能支持『比非线性装置小 120115 倍』」。引用规范：带两个实测值，**不得写成 `effect < 1e-6`**。
+
+`e4j` 的「跨环境也抹平（异常！）」已判（2026-12-01）：**不是装置漂移，是「不同环境」的操作定义无效**。六组探针复现 baseline（`0.003320 / 0.003047`）；初值 ±0.4 不改 db、lr×1/10 反升、关归一化反降；把环境基换成独立 `make_env` 后 db 从 `0.003` 升到 `0.613`，抹平消失。见 `docs/09` §8 与 §11 的 0d 条——**任何「跨环境」对照必须换基，不能用同一 `a` 的 shift。**
+
+**在写 `structure.py` 之前先读 `e4f`/`e4g`/`e4i`**，否则会重造一个规范自由度。
+
+### 5.3 结构距离必须先回答四问
+
+I3/A4/E5 全依赖它，而它至今未定义（`docs/10` §6-2）。定义时先答：
+
+1. 距离的**零点**是什么？（v2 曾拿它当判据并失败：学进去和没学进去都偏离）
+2. 它对**无关重标定**是否不变？
+3. **噪声底**怎么测？
+4. 能否区分「同结构不同养育」与「不同初始结构」？
+
+**`docs/12-结构距离定义.md` 还不存在。谁要写 E5，谁先写它。**
+
+## 6. 禁止清单
+
+### 6.1 代码
+
+- 删 `lse.py`（`test_lse.py` 21 项、`m1_lse.py`、`m2_s0.py` 依赖）或 `trainer.py`
+  （`test_trainer.py` 8 项、`m2_s0.py` 依赖）——共 29 项测试依赖。
+- 在 `trainer.py` 上继续演进（ADR-002）；加任何依赖；放宽 `test_e3_invariants.py`。
+- 用 `argmax` 直接算路由一致性（k≥2 时 top1 随机抖动）。
+
+### 6.2 实验
+
+- **不再扫 `D_lock` / `beta` / `kappa` 让指标好看。** 第五轮教训：`D_lock=0.075` 时 A3、A5 都「刚好过」，但同 seed 同时通过 `3/10`——边界抖动，不是机制。
+- **不再用「每个判据各自能在某参数下通过」宣布「并存」。** 必须同 seed 同运行同时满足。
+- 不再用「晚/早 < 0.20」作唯一 A3 判据：它能在「两边都没学到」时假性通过；必须等剂量 + 等巩固。
+- 不再把「指标在 N 步后还差 X」当「N 不够」。先确认是收敛过程还是稳态地板（恒定 η 时 `‖W−A‖/‖A‖` 在 500→30000 步始终 `0.386–0.453`，**不下降**）。
+- 不在「A3 机制」与「结构距离」两项都空着时跑 E5。
+
+### 6.3 文字
+
+- 不写「主线」。主线（`world_model`/`planner`）已随 581 行删掉，唯一有代码的机制是 `lse.py`，
+  且它被判 `CONVENTIONAL`。**现在没有主线可指。**
+- 不把「无全局损失」「纯局部学习」当创新点（`docs/11` §12.2 已判死）。
+- 不说「不可逆已过」「A3/A5 已并存」；不用「每个部分都创新」结束讨论（①③⑥ 均非创新）。
+
+### 6.4 不可引用的数字
+
+| 数字 | 撤回原因 |
+|---|---|
+| 晚/早 `0.0033`、保留 `1.013` | 来自不动点为 `w=0` 的规则（`docs/10` §10.0） |
+| `0.0057` | 混淆剂量与巩固时间，测的是恢复速度（§10.2） |
+| 「30k–100k 步」「20–100 倍冲突」 | 把稳态误调地板读成收敛时间（§10.1） |
+| 「去掉闭锁 30k 步达 `0.056`」 | 不可复现；同条件 `0.2224` 且不随步数下降 |
+| v1–v3 的 E3 全部结论、`use_layer` 消融结论 | 装置无效则结论无效；后者含 `frozen_eta` bug（§10.3） |
+
+### 6.5 流程
+
+- 不 `git commit` / `git push`，除非当次明确要求。
+- 不把 `TODO.md` 当真相来源；它是给人看的。
+- 不在本文件里写「详见 X 文档」而不当场读过 X。**这个文件过去就是这么烂掉的。**
+
+## 7. 文档一致性
+
+### 7.1 真相链
+
+```
+实测输出（命令 + 退出码 + 关键行）
+  > docs/09 §8 诚实清单 > docs/11 判决 > docs/10 改判记录
+  > README.md / README_EN.md > DEVELOPMENT.md（本文件） > docs/01、05、06、07、08（历史）
+```
+
+本文件**不是权威**，它只是「当前该怎么改代码」的说明书。与实测冲突时改本文件。
+
+### 7.2 已统一的口径（2026-12-01）
+
+| 事实 | 唯一提法 | 曾出现的错误提法 |
+|---|---|---|
+| 测试总数 | `121` | `100`（加 `test_develop.py` 前）、`82`（加 `test_structure.py` 前）、`78`（更早，已改） |
+| E3 不变量项数 | `32` | `28`（`docs/09` §6 表与 §10.4，已改） |
+| `src/runtime/` 测试覆盖 | 引用文件名 | `16 项`（口径不明，已改为文件名） |
+| 里程碑测试数 | 当时的验收记录见 `docs/02/03/04-*验收记录.md` | 不许写成「当前」 |
+
+**写测试数之前先跑一次 `python -m unittest discover -s tests`。**
+
+### 7.3 文档状态
+
+`docs/00` 有效（目标、硬约束）；`docs/01` 部分有效（S0–S5 被 `docs/09` §2 取代）；`docs/05` **作废**（Inner Screen，MDP 框架）；`docs/06/07/08` 被 `docs/09` §5 吸收并重审；`docs/09` 架构权威；`docs/10` 改判权威；`docs/11` 判决权威；`docs/12` **不存在**。
+
+## 8. 术语表
 
 | 术语 | 含义 |
 |---|---|
-| LSE | 分层技能集成：专家 + 门控 + 联动桥 |
-| 专家 | 一个把状态映射为技能向量的子网络 |
-| 门控 | 选 Top-K 专家并给权重的路由 |
-| 联动桥 | 让被共同激活的专家交换信息的注意力 |
-| 分化 | 不同专家处理不同状态，用 MI 与一致性度量 |
-| G0 | 第一道验收门：合规、分化、吞吐、参数、复现 |
-| S0–S5 | 发育阶段；S6 不在范围内 |
-| L 层 / S 层 | 本机机制验证 / 单机规模阶段 |
+| ③ 认同环 | 六环中唯一有代码的：收敛比棘轮 + 锚点钉住 + 可塑性分层 |
+| `CONVENTIONAL` | 判定类别：已知方法，不是创新。③ 与执行层都在这一类 |
+| 非对称度 | `‖J−Jᵀ‖/‖J‖`，`J[a,b]=∂F_a/∂W_b`；`~1e-10` 即机器精度，说明是梯度场 |
+| A3 / A5 | A3 不可逆（等剂量下晚期效应 < 早期 20%，换养育后原印记保留 ≥80%）；A5 并存（认同层锁死后外围层仍能学） |
+| 闭锁 `D_lock` | 部分细胞在早期后停止更新，模拟「锁定」 |
+| `imprint` | 有界指数，落在 `[-1,1]`；**零点在「无偏好」处，不在 `w=A` 处**（`w=A` 给 `−1`） |
+| 误调地板 | 恒定 η 下 `‖W−A‖/‖A‖` 的不动值（`0.24–0.35`），与步数无关。**曾误读成收敛慢** |
+| 噪声底 | 误调地板造成的信号淹没；`noise/signal > 1` 时任何「印记」都测不出 |
+| 规范自由度 | 变量在变但无行为后果（`e4f` 装置 A：effect `4.84e-04`，见 §5.2 的矛盾说明） |
+| 极限环 | 参数一直动、不收敛到不动点的动力学。③ 建在它上面，A3 与 A5 才可能不矛盾 |
+| LSE | 分层技能集成：专家 + 门控 + 联动桥。`build_default_lse()` 88,528 参数 |
+| `routing_gain` | 一致性减全局基线。**均匀路由时 `routing_consistency` 会虚高到 ~1，必须用 gain** |
+| G0–G3 / S0–S6 | 机制门/语言门/自改门/单机规模门；发育阶段 S0–S5，S6（人级基座）不做 |
+| L 层 / S 层 | 本机机制验证（<10M）/ 单机规模阶段 |
 
----
+## 9. 证据索引
 
-## 15. 下一步（M2.1 执行顺序）
+| 命令 | 能证明 | 不能证明 |
+|---|---|---|
+| `python -m unittest discover -s tests` | 判据未被违犯 | 机制是新的 |
+| `e4a_is_this_training.py` | ③ 是梯度场 | 别的机制也必然这样 |
+| `e4f_gauge_theorem.py` | 线性预测下结构变量效应 `4.84e-04`（≈无后果） | 非线性下无后果（`e4g`：`5.81e+01`） |
+| `e4g_gauge_escape.py` | 非线性让结构有行为后果 | 有后果就能锁住相位 |
+| `e3f_verdict.py` | A5 被闭锁单调削弱；同 seed 同时通过 `3/10` | 两者能同时成立 |
+| `m0_xor.py` / `m2_s0.py` | 张量栈与 S0 循环能跑 | 任何关于养育的事 |
 
-1. trainer 加价值基线，用 advantage `G_t − V(s_t)` 替代原始回报。
-2. GridWorld 支持 `fixed_layout`，前 100 episode 固定地图做课程学习。
-3. 重跑 5 seeds：目标 IQM 回报 > 0、std < 0.2、成功率 > 90%。
-4. 补“必须推箱才能到目标”的课程，用到目前闲置的交互动作。
-5. 再开 M3：序列模块 + 组合任务 + 联动桥再验。
+**读任何表之前先问三件事：装置有效吗？信号大于噪声底吗？这个数字来自几次运行、几个 seed？**
 
-> 我们不是在造神，我们是在养一个孩子。他可能跌倒，可能犯错，但每一步都是真实的进步。
+接下来按 `docs/09` §11 不跳：换 ③ 的机制 → ④ 出代码 → 定义结构距离 → 补死亡判据 → E5。
+在「A3 机制」与「结构距离」都空着之前，跑 E5 只是再交一次误调地板。
+
+> 我们不是在造神，我们是在养一个孩子。他可能跌倒，可能犯错，但每一步都是真实的进步。这句话仍成立，但「真实的进步」目前指的是：**四次失败被完整记录、一个不成立的机制被自己判死、32 条判据留在仓库里等着反驳下一个人。**
