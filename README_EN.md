@@ -382,7 +382,7 @@ python3 -m venv .venv
 ### 7.3 Verify the installation
 
 ```bash
-.venv/bin/python -m unittest discover -s tests      # expect OK (82 tests)
+.venv/bin/python -m unittest discover -s tests      # expect OK (121 tests)
 .venv/bin/python tests/test_compliance.py           # expect OK (compliance scan)
 ```
 
@@ -403,7 +403,7 @@ cd /Users/ntars/Documents/Github/Chiubay
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Expect: `Ran 82 tests ... OK`. Breakdown in §12.1.
+Expect: `Ran 121 tests ... OK`. Breakdown in §12.1.
 
 ### 8.2 Minimal tensor-stack example
 
@@ -602,11 +602,14 @@ Chiubay/
 │   │   ├── optim.py             #    49  SGD (momentum) / Adam
 │   │   ├── losses.py            #    44  cross_entropy / mse / log_softmax
 │   │   └── serialization.py     #    32  checkpoint save/load
-│   └── child/                   # 1387 lines, legacy (marked DELETE, off-mainline)
-│       ├── agent.py  drives.py  gridworld.py  lse.py
-│       └── metrics.py  planner.py  stats.py  trainer.py  world_model.py
+│   └── child/                   # 1318 lines
+│       ├── structure.py         #  286  structure distance (docs/12)
+│       ├── develop.py           #  221  ④ split/prune skeleton
+│       ├── lse.py               #  186  ③ identification loop (judged CONVENTIONAL)
+│       ├── trainer.py           #  192  REINFORCE control baseline
+│       └── gridworld.py metrics.py stats.py
 │
-├── tests/                       # 1394 lines, 82 tests
+├── tests/                       # 1822 lines, 121 tests
 │   ├── test_tensor.py           #   6   operators and backprop
 │   ├── test_mlp_xor.py          #   1   XOR loop
 │   ├── test_checkpoint.py       #   1   save/load round-trip
@@ -615,9 +618,11 @@ Chiubay/
 │   ├── test_e3_invariants.py    #  32   E3 apparatus invariants
 │   ├── test_trainer.py          #   8   trainer
 │   ├── test_lse.py              #  21   LSE layer
+│   ├── test_structure.py        #  21   structure distance (docs/12)
+│   ├── test_develop.py          #  18   ④ developmental loop skeleton
 │   └── test_gridworld.py        #  11   GridWorld
 │
-├── experiments/                 # 5221 lines, 21 scripts
+├── experiments/                 # 6077 lines, 26 scripts
 │   ├── e3v3_core.py             #   apparatus core + CFG
 │   ├── e3e_redesign.py          #   equal dose + equal consolidation
 │   ├── e3f_verdict.py           #   verdict (current mainline)
@@ -648,7 +653,7 @@ Chiubay/
 └── README.md  README_EN.md
 ```
 
-**Total code: 8521 lines** (`src` 1906 + `tests` 1394 + `experiments` 5221), plus 4362 lines of documentation.
+**Total code: 9736 lines** (`src` 1837 + `tests` 1822 + `experiments` 6077), plus 4763 lines of documentation.
 
 ---
 
@@ -658,13 +663,15 @@ Chiubay/
 
 ```text
 .venv/bin/python -m unittest discover -s tests
-Ran 82 tests ... OK
+Ran 100 tests ... OK
 ```
 
 | File | Tests | Category |
 |---|---|---|
 | `test_e3_invariants.py` | 32 | apparatus invariants |
 | `test_lse.py` | 21 | upper layer (built on the runtime) |
+| `test_structure.py` | 21 | structure distance: permutation/scale/readout invariance + cardinality term |
+| `test_develop.py` | 18 | ④ developmental loop: split/prune + criterion rollback + nurture invariance |
 | `test_gridworld.py` | 11 | upper layer |
 | `test_trainer.py` | 8 | upper layer (built on the runtime) |
 | `test_tensor.py` | 6 | **direct runtime coverage** |
@@ -672,7 +679,7 @@ Ran 82 tests ... OK
 | `test_mlp_xor.py` | 1 | **direct runtime coverage** |
 | `test_throughput.py` | 1 | **direct runtime coverage** |
 | `test_compliance.py` | 1 | compliance scan |
-| **Total** | **82** | |
+| **Total** | **121** | |
 
 **9 tests directly cover the runtime stack** (tensor 6 / checkpoint 1 / mlp_xor 1 / throughput 1); another **29** (trainer 8 + lse 21) exercise upper layers built on it.
 
@@ -772,9 +779,9 @@ Code and documentation are MIT, single licence across the repo. Project names, i
 | # | Issue | Impact | Status |
 |---|---|---|---|
 | 1 | **Loop ③ is mathematically just training** (asymmetry 1.1e-10) | the project scores zero on "the mechanism is new" | judged; mechanism must be replaced. See `docs/11` |
-| 2 | **Loop ④ has no code** | ③ cannot become novel (missing "another degree of freedom") | highest priority, not started |
+| 2 | **Loop ④ has only a skeleton** | ③ cannot become novel (missing "another degree of freedom") | the criterion guarantees only that "a change is visible", not that "the change is right" (`e4o` trajectory `[4,5,6,5,4,3,2]`). Functional-consequence criterion still missing |
 | 3 | **A3 and A5 do not reliably coexist** (same-seed pass 3/10) | the first leg of the two-cycle thesis does not stand | failure cause isolated: locking directly weakens A5 |
-| 4 | **Structural distance undefined** | I3 / A4 / E5 all depend on it | not done; must first answer "what is the zero point of the distance" |
+| 4 | ~~Structural distance undefined~~ | I3 / A4 / E5 all depend on it | **v0.2 defined** (`docs/12`, `structure.py` 21 tests, τ calibrated in `e4m`, η² verified in `e4n`). E5 itself still not run |
 | 5 | **Death criterion missing** | loop ⑥ cannot be accepted | not done |
 
 ### 15.2 Four failed modification paths (do not retry)
@@ -811,9 +818,9 @@ Code and documentation are MIT, single licence across the repo. Project names, i
 | **Six-loop completeness** | only ③ has a code-level implementation; ①②④⑤⑥ are all on paper |
 | **Two-cycle thesis** | unproven. E5 not done |
 | **Single-machine ceiling** | no CUDA; Metal not wired into this repo |
-| **`DEVELOPMENT.md`** | still v1.0 (M0/M1/M2 era), inconsistent with v4.3, pending rewrite |
+| ~~`DEVELOPMENT.md` still v1.0~~ | **resolved** (2026-12-01): rewritten as v4.3, 300 lines, 9 sections, four measured items in the header |
 | **`docs/05` / `docs/06`** | architecture section void (05) / A demoted (06); kept as history |
-| **E4j's grad variant also "erases" under diff_env** | report flags "anomalous!". Under that device, "erasure" alone cannot distinguish mechanisms; e4k's sensitivity sweep is needed to supplement it |
+| ~~E4j's grad variant also "erases" under diff_env~~ | **settled** (2026-12-01, `e4l`): not device drift — the operational definition of "different environment" was invalid; the two "different" environments were rank-1 shifts on the same basis. Re-basing the environments raises db from 0.003047 to 0.354924 (116×) and the erasure vanishes |
 
 ### 15.5 The real blocker is not a failed criterion
 
@@ -870,8 +877,8 @@ In one sentence: **the blocker is that loop ③'s mechanism itself is not new.**
 | # | Item | Prerequisite | Criterion |
 |---|---|---|---|
 | **0** | **Build something that is not training** | — | update-field Jacobian asymmetry ≫ 1e-8, and not the trivial "integrator hits its bound" kind |
-| **1** | **Loop ④ gets code** | design from 0 | local prediction error triggers split / prune / migrate; split events > 0 in a purely random environment |
-| 2 | Define structural distance | 1 | must answer "what is the zero point of the distance" (v2 failed because the zero was undefined) |
+| **1** | **Loop ④ gets code** | design from 0 | local prediction error triggers split / prune / migrate; split events > 0 in a purely random environment → **skeleton landed** (`develop.py`, `e4o` measured 6 split events), but the functional-consequence criterion is missing and the trajectory has no direction |
+| 2 | ~~Define structural distance~~ | 1 | must answer "what is the zero point of the distance" → **v0.2 done** (`docs/12`, τ and η² calibrated) |
 | 3 | Death criterion | 1 | observable, reproducible; only then can ⑥ be accepted |
 | 4 | E5 multi-environment matrix (two-cycle thesis) | 0 + 1 + 2 | same initial structure + different nurture → structural distance > 3× the noise floor |
 | 5 | E6 metabolism loop | 3 | preferences exist without external goals, and vary with budget |
@@ -907,7 +914,7 @@ In one sentence: **the blocker is that loop ③'s mechanism itself is not new.**
 4. Before submitting, run the full suite:
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v   # all 82 must pass
+.venv/bin/python -m unittest discover -s tests -v   # all 121 must pass
 .venv/bin/python tests/test_compliance.py
 ```
 

@@ -329,12 +329,21 @@ def main() -> dict:
     a = next((r for r in rows if r["device"].startswith("A")), None)
     b = next((r for r in rows if r["device"].startswith("B")), None)
     c_ = next((r for r in rows if r["device"].startswith("C")), None)
-    print(f"""
-1. **线性预测（装置 A）：effect = {a['effect']:.2e}  ⟹  `c` 是规范自由度。**
-   `w ⊙ g` 是唯一可观测量，`g` 的尺度被 `w` 精确吸收。
-   这不是 e4e 的实现问题，是"线性 + 可学参数"的结构性后果。
-   **e4e 的"两个自由度"结论作废。**
+    print(f"\n1. **线性预测（装置 A）：effect = {a['effect']:.2e}  →  {a['verdict']}**")
+    if a["verdict"].startswith("规范自由度"):
+        print("""   `w ⊙ g` 是唯一可观测量，`g` 的尺度被 `w` 精确吸收。
+   这不是 e4e 的实现问题，是「线性 + 可学参数」的结构性后果。
+   **e4e 的「两个自由度」结论作废。**""")
+    else:
+        ratio = b["effect"] / max(a["effect"], 1e-12)
+        print(f"""   ⚠️ 效应**没有**落进规范自由度区间（判据要求 < {GAUGE_TOL:g}，
+   实测 {a['effect']:.2e}）。所以本装置**不能**支持
+   「线性预测下结构变量是规范自由度」这个强命题。
+   它能支持的弱命题只有一条：线性装置下 `c` 的行为后果比非线性装置（B）
+   小 **{ratio:.0f} 倍**（{a['effect']:.2e} vs {b['effect']:.2e}）。
+   引用时必须带这两个实测值，**不得写成 effect < 1e-6**。""")
 
+    print(f"""
 2. 输出非线性（装置 B）：effect = {b['effect']:.2e}  →  {b['verdict']}
    `tanh(c·u)` 里 `c` 改的是曲率，不是尺度，不会被 `w` 吸收。
 
@@ -342,10 +351,12 @@ def main() -> dict:
    置换是离散的，`w` 的连续更新无法吸收它。
 
 **判定标准（写死，防以后自我欺骗）**：
-  - 任何"结构变量"，先做本文件的 effect 检验
-  - effect < 1e-6 ⟹ 它是规范自由度，不管看起来多"在动"
+  - 任何「结构变量」，先做本文件的 effect 检验
+  - effect < {GAUGE_TOL:g} ⟹ 它是规范自由度，不管看起来多「在动」
   - "在动"不等于"有后果"。e4e 的 `c` 一直在动（步长 1e-4），
     但五个不同取值给同一个 MSE。
+  - **注意**：本文件实测的三组装置，没有一组落进 `effect < {GAUGE_TOL:g}`。
+    所以上面两条是判据，不是本轮的结论。
 """)
     return {"devices": rows}
 

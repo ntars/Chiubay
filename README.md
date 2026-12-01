@@ -384,7 +384,7 @@ python3 -m venv .venv
 ### 7.3 验证安装
 
 ```bash
-.venv/bin/python -m unittest discover -s tests      # 期望 OK（82 项）
+.venv/bin/python -m unittest discover -s tests      # 期望 OK（121 项）
 .venv/bin/python tests/test_compliance.py           # 期望 OK（合规扫描）
 ```
 
@@ -405,7 +405,7 @@ cd /Users/ntars/Documents/Github/Chiubay
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-期望：`Ran 82 tests ... OK`。分布见 §12.1。
+期望：`Ran 121 tests ... OK`。分布见 §12.1。
 
 ### 8.2 跑张量栈最小示例
 
@@ -604,11 +604,14 @@ Chiubay/
 │   │   ├── optim.py             #    49  SGD（momentum）/ Adam
 │   │   ├── losses.py            #    44  cross_entropy / mse / log_softmax
 │   │   └── serialization.py     #    32  checkpoint 存读
-│   └── child/                   # 1387 行，历史（标 DELETE，非主线）
-│       ├── agent.py  drives.py  gridworld.py  lse.py
-│       └── metrics.py  planner.py  stats.py  trainer.py  world_model.py
+│   └── child/                   # 1318 行
+│       ├── structure.py         #  286  结构距离（docs/12）
+│       ├── develop.py           #  221  ④ 分裂/修剪骨架
+│       ├── lse.py               #  186  ③ 认同环（判为 CONVENTIONAL）
+│       ├── trainer.py           #  192  REINFORCE 对照基线
+│       └── gridworld.py metrics.py stats.py
 │
-├── tests/                       # 1394 行，82 项
+├── tests/                       # 1822 行，121 项
 │   ├── test_tensor.py           #   6   算子与反传
 │   ├── test_mlp_xor.py          #   1   XOR 闭环
 │   ├── test_checkpoint.py       #   1   存读一致
@@ -617,16 +620,18 @@ Chiubay/
 │   ├── test_e3_invariants.py    #  32   E3 装置不变量
 │   ├── test_trainer.py          #   8   trainer
 │   ├── test_lse.py              #  21   LSE 层
+│   ├── test_structure.py        #  21   结构距离（docs/12）
+│   ├── test_develop.py          #  18   ④ 发育环骨架
 │   └── test_gridworld.py        #  11   GridWorld
 │
-├── experiments/                 # 5221 行，21 个脚本
+├── experiments/                 # 6077 行，26 个脚本
 │   ├── e3v3_core.py             #   装置核心 + CFG
 │   ├── e3e_redesign.py          #   等剂量 + 等巩固
 │   ├── e3f_verdict.py           #   判决（当前主线）
-│   ├── e4a...e4k                #   10 个判定 / 敏感性实验
+│   ├── e4a...e4o                #   15 个判定 / 敏感性实验
 │   └── m0/m1/m2                 #   历史里程碑
 │
-├── docs/                        # 4362 行，12 份 + 2 份 ADR
+├── docs/                        # 4763 行，13 份 + 2 份 ADR
 │   ├── 00-边界说明书.md          #   290
 │   ├── 01-养育大纲.md            #   431
 │   ├── 02-M0验收记录.md          #    86
@@ -636,21 +641,22 @@ Chiubay/
 │   ├── 06-底层创新方案.md        #   418  （A 已降级）
 │   ├── 07-全周期创新标准与重构.md #   305
 │   ├── 08-创新点四栏重审.md      #   169
-│   ├── 09-两周期架构.md          #   923  ← 当前权威
+│   ├── 09-两周期架构.md          #   953  ← 当前权威
 │   ├── 10-地基缺口与E3复查.md    #   642
 │   ├── 11-与训练的边界.md        #   204  ← 必须先读
+│   ├── 12-结构距离定义.md        #   371  ← ④ 的前置定义
 │   └── adr/
 │       ├── ADR-001-blas-exception.md          #  41
 │       └── ADR-002-self-designed-training.md  # 117
 │
 ├── runs/                        # 实验产物（gitignore），每实验一个 report.json
-├── DEVELOPMENT.md               # v1.0（M0/M1/M2 时代），待按 v4.0 重写
+├── DEVELOPMENT.md               # v4.3 代码手册（怎么改 / 怎么验 / 不许碰）
 ├── requirements.txt             # numpy>=2.0,<3
 ├── LICENSE  THIRD-PARTY.md
 └── README.md  README_EN.md
 ```
 
-**代码规模合计 8521 行**（`src` 1906 + `tests` 1394 + `experiments` 5221），文档 4362 行。
+**代码规模合计 9736 行**（`src` 1837 + `tests` 1822 + `experiments` 6077），文档 4763 行。
 
 ---
 
@@ -660,13 +666,15 @@ Chiubay/
 
 ```text
 .venv/bin/python -m unittest discover -s tests
-Ran 82 tests ... OK
+Ran 100 tests ... OK
 ```
 
 | 文件 | 用例 | 类别 |
 |---|---|---|
 | `test_e3_invariants.py` | 32 | 装置不变量 |
 | `test_lse.py` | 21 | 上层模块（以运行时为底座） |
+| `test_structure.py` | 21 | 结构距离：置换/缩放/读出不变 + 基数项 + 区分力 |
+| `test_develop.py` | 18 | ④ 发育环：分裂/修剪 + 判据回滚 + 养育不变 |
 | `test_gridworld.py` | 11 | 上层模块 |
 | `test_trainer.py` | 8 | 上层模块（以运行时为底座） |
 | `test_tensor.py` | 6 | **运行时栈直接覆盖** |
@@ -674,7 +682,7 @@ Ran 82 tests ... OK
 | `test_mlp_xor.py` | 1 | **运行时栈直接覆盖** |
 | `test_throughput.py` | 1 | **运行时栈直接覆盖** |
 | `test_compliance.py` | 1 | 合规扫描 |
-| **合计** | **82** | |
+| **合计** | **121** | |
 
 其中运行时栈**直接覆盖 9 项**（tensor 6 / checkpoint 1 / mlp_xor 1 / throughput 1），另有 **29 项**（trainer 8 + lse 21）以运行时为底座测试上层模块。
 
@@ -774,9 +782,9 @@ Ran 82 tests ... OK
 | # | 问题 | 影响 | 现状 |
 |---|---|---|---|
 | 1 | **③ 认同环数学上就是训练**（非对称度 1.1e-10） | 项目在「机制是新的」上成绩为零 | 已判决，须换机制。见 `docs/11` |
-| 2 | **④ 发育环无代码** | ③ 无法变创新（缺「另一个自由度」） | 最高优先级，未开工 |
+| 2 | **④ 发育环只有骨架** | ③ 无法变创新（缺「另一个自由度」） | 判据只能保证「改动可见」，不能保证「改得对」（`e4o` 轨迹 `[4,5,6,5,4,3,2]`）。缺功能后果判据 |
 | 3 | **A3 与 A5 不可靠并存**（同一 seed 同时通过 3/10） | 两周期命题第一条腿站不住 | 已隔离失败原因：闭锁直接削弱 A5 |
-| 4 | **结构距离未定义** | I3 / A4 / E5 全部依赖它 | 未做。须先回答「距离的零点是什么」 |
+| 4 | ~~结构距离未定义~~ | I3 / A4 / E5 全部依赖它 | **v0.2 已定义**（`docs/12`，`structure.py` 21 项测试，`e4m` 标定 τ，`e4n` 验 η²）。E5 本身仍未跑 |
 | 5 | **死亡判据缺失** | ⑥ 代谢环无法验收 | 未做 |
 
 ### 15.2 已失败的四条改造路径（不要再试）
@@ -810,12 +818,12 @@ Ran 82 tests ... OK
 | 项 | 说明 |
 |---|---|
 | **人级 AGI** | 不作为当前交付承诺。差距 4–6 个数量级，是物理边界 |
-| **六环完整性** | 只有 ③ 有代码级实现；①②④⑤⑥ 全在纸面 |
+| **六环完整性** | ③ 有代码级实现（判为 CONVENTIONAL）；④ 有**骨架**（`develop.py`，判据只保证改动可见、不保证方向，不得当机制引用）；①②⑤⑥ 全在纸面 |
 | **两周期命题** | 未证实。E5 未做 |
 | **单机上限** | 无 CUDA；Metal 未接入本仓库 |
-| **`DEVELOPMENT.md`** | 仍是 v1.0（M0/M1/M2 时代），与 v4.3 现状不符，待重写 |
+| ~~`DEVELOPMENT.md` 仍是 v1.0~~ | **已解决**（2026-12-01）：重写为 v4.3，300 行 9 节，头部四项实测 |
 | **`docs/05` / `docs/06`** | 架构部分已作废（05）/ A 已降级（06），保留为历史 |
-| **E4j 的 grad 变体在 diff_env 下也「抹平」** | 报告标「异常！」。说明该装置下「抹平」不足以区分机制，需 e4k 的敏感性扫描补足 |
+| ~~E4j 的 grad 变体在 diff_env 下也「抹平」~~ | **已判**（2026-12-01，`e4l`）：不是装置漂移，是「不同环境」的操作定义无效——两个「不同环境」只是同一基上的秩 1 shift。换独立环境基后 db 从 0.003047 升到 0.354924（116 倍），抹平立即消失 |
 
 ### 15.5 当前真正阻塞的，不是某个判据没过
 
@@ -872,8 +880,8 @@ Ran 82 tests ... OK
 | # | 事项 | 前置 | 判据 |
 |---|---|---|---|
 | **0** | **造出「不是训练」的东西** | — | 更新场雅可比非对称度 ≫ 1e-8，且非「积分器撞界」型平凡非保守 |
-| **1** | **④ 发育环出代码** | 0 的设计 | 局部预测误差触发分裂/修剪/迁移；纯随机环境下分裂事件 > 0 |
-| 2 | 结构距离定义 | 1 | 必须回答「距离的零点是什么」（v2 曾因零点未定而失败） |
+| **1** | **④ 发育环出代码** | 0 的设计 | 局部预测误差触发分裂/修剪/迁移；纯随机环境下分裂事件 > 0 → **骨架已落地**（`develop.py`，`e4o` 实测分裂 6 次），但缺功能后果判据，轨迹无方向 |
+| 2 | ~~结构距离定义~~ | 1 | 必须回答「距离的零点是什么」→ **v0.2 已完成**（`docs/12`，τ 与 η² 已标定） |
 | 3 | 死亡判据 | 1 | 可观测、可复现，⑥ 才能验收 |
 | 4 | E5 多环境矩阵（两周期命题） | 0 + 1 + 2 | 同一初始结构 + 不同养育 → 结构距离 > 噪声底 3 倍 |
 | 5 | E6 代谢环 | 3 | 无外部目标仍有偏好，且随预算变化 |
@@ -909,7 +917,7 @@ Ran 82 tests ... OK
 4. 提交前跑全量：
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v   # 82 项必须全 OK
+.venv/bin/python -m unittest discover -s tests -v   # 121 项必须全 OK
 .venv/bin/python tests/test_compliance.py
 ```
 
