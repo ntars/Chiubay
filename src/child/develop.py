@@ -448,16 +448,19 @@ def develop_by_function(state: DevState, probes: np.ndarray, y: np.ndarray, *,
 # 「发育能自己找到方向」。本节补上第三层：定义一个不依赖 `y` 的内部量，
 # 让每个细胞「自己知道」该往哪长。
 #
-# 核心想法：对每个细胞 `i`，计算「其余所有细胞的残差」
-#     r_{-i} = Σ_{j≠i} z_j · v_j
-# 然后看 `z_i`（细胞 i 自身的响应）与 `r_{-i}` 的**相关性**。
-# 如果 z_i 和 r_{-i} 负相关，说明细胞 i 在「抵消」其他细胞的误差——
-# 这就是**分工**。正相关意味着它在重复别人。
+# 核心想法：对每个细胞 `i`，计算「去掉它之后总残差增加了多少」。
+# 如果去掉细胞 i 后，其余细胞的残差显著增大，说明细胞 i 在承担
+# 「别人做不了的工作」——这就是**分工**。
 #
-# DoL(i) = −corr(z_i, r_{-i})  （负号：正 DoL = 在抵消残差 = 有分工）
+#     DoL(i) = ||r_{-i}||² - ||r_all||²
+#     r_{-i} = 其余细胞拟合所有细胞的残差（无监督）
+#     r_all  = 全部细胞拟合自身的残差
 #
-# 分裂方向：取 `−∂L/∂w_i` 的**无监督版本**，用 DoL 加权。
-# 这不需要 `y`，只依赖当前细胞网络的内部状态。
+# DoL > 0 表示该细胞有独特贡献；DoL ≈ 0 表示冗余。
+#
+# 分裂方向：取 `probes.T @ (z_i - mean(z_{-i}))`，即细胞 i 的
+# 「独有响应」在输入空间上的投影。不需要 `y`，只依赖当前细胞网络
+# 的内部状态。
 
 DOL_EPS = 1e-9          # DoL 低于此值视为「无分工」
 
@@ -466,31 +469,32 @@ def cell_dol(state: DevState, probes: np.ndarray) -> np.ndarray:
     """每个细胞的「分工度」（Division of Labor）。
 
     对细胞 `i`：
-        r_{-i} = Σ_{j≠i} z_j · v_j   （其余细胞的残差）
-        DoL(i) = −corr(z_i, r_{-i})
+        r_{-i} = 其余细胞拟合所有细胞的残差（无监督）
+        DoL(i) = ||r_{-i}||² - ||r_all||²
 
-    正值表示细胞 i 在「抵消」其他细胞的误差（有分工）；
-    负值表示它在重复别人。
+    正值表示细胞 i 有独特贡献（别人做不了的工作）；
+    负值或接近 0 表示冗余。
 
-    **注意**：这里的 `v` 是临时拟合的读出权重，不是训练后的。
-    它只是用来量化「其余细胞能解释多少」的工具函数，不是真正的学习。
+    **注意**：这里的拟合是无监督的——用其余细胞预测所有细胞的响应，
+    不是用 `y`。它只是量化「每个细胞在多大程度上不可替代」的工具。
     """
     z = cell_features(state, probes)       # (m, n)
-    n = state.n
-    dol = np.zeros(n)
+    m, n = z.shape
 
+    # 全部细胞拟合自身的残差（下界）
+    v_all, _ = fit_readout(z, z)          # (n, n)
+    r_all = z - z @ v_all                 # (m, n) — 全部细胞的残差
+    r_all_norm2 = float(np.mean(r_all ** 2))
+
+    dol = np.zeros(n)
     for i in range(n):
         z_drop = np.delete(z, i, axis=1)  # (m, n-1)
         if z_drop.shape[1] == 0:
-            dol[i] = 0.0
+            dol[i] = r_all_norm2          # 只剩一个细胞，残差就是全部
             continue
-        v_drop, _ = fit_readout(z_drop, z[:, i])
-        r_minus_i = z_drop @ v_drop  # (m,) — 其余细胞对 cell i 的预测
-        zi = z[:, i]
-        cov = float(np.mean(zi * r_minus_i))
-        std_zi = max(float(np.std(zi)), DOL_EPS)
-        std_r = max(float(np.std(r_minus_i)), DOL_EPS)
-        dol[i] = -cov / (std_zi * std_r)  # 负号：正 DoL = 抵消残差
+        v_drop, _ = fit_readout(z_drop, z)  # (n-1, n) — 其余细胞预测所有
+        r_minus_i = z - z_drop @ v_drop   # (m, n) — 去掉 i 后的残差
+        dol[i] = float(np.mean(r_minus_i ** 2)) - r_all_norm2
 
     return dol
 
@@ -498,10 +502,10 @@ def cell_dol(state: DevState, probes: np.ndarray) -> np.ndarray:
 def _dol_direction(state: DevState, probes: np.ndarray, i: int) -> np.ndarray | None:
     """用 DoL 引导的分裂方向 —— **不依赖 `y`**。
 
-    思路：DoL 高的细胞「抵消残差」能力强，它分裂出的新细胞应该
+    思路：DoL 高的细胞「不可替代」，它分裂出的新细胞应该
     往**进一步降低残差**的方向长。具体地：
 
-        direction = DoL(i) · (z_i − mean(z_{-i}))
+        direction = probes.T @ (z_i - mean(z_{-i}))
 
     其中 `mean(z_{-i})` 是其余细胞的平均响应。这个方向不需要 `y`，
     只依赖当前细胞网络的内部状态。
@@ -510,10 +514,11 @@ def _dol_direction(state: DevState, probes: np.ndarray, i: int) -> np.ndarray | 
     不是「发育能自己找到最优方向」。要验证后者需要更复杂的设定。
     """
     dol = cell_dol(state, probes)
-    z = cell_features(state, probes)       # (m, n)
 
     if dol[i] < DOL_EPS:
         return None  # DoL 太低，没有明确方向
+
+    z = cell_features(state, probes)       # (m, n)
 
     # 其余细胞的平均响应
     z_others = np.delete(z, i, axis=1)   # (m, n-1)
@@ -523,11 +528,10 @@ def _dol_direction(state: DevState, probes: np.ndarray, i: int) -> np.ndarray | 
     unique_i = z[:, i] - mean_others     # (m,)
 
     # 方向：unique_i 在输入空间上的投影
-    w_i = state.w_ref[i]
     direction = (probes.T @ unique_i) / max(float(probes.shape[0]), 1.0)
 
-    # 按 DoL 加权
-    scale = max(float(np.linalg.norm(w_i)), DOL_EPS)
+    # 按 w_ref[i] 的范数缩放
+    scale = max(float(np.linalg.norm(state.w_ref[i])), DOL_EPS)
     direction = direction / max(float(np.linalg.norm(direction)), DOL_EPS) * scale
 
     return direction
