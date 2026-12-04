@@ -440,6 +440,212 @@ def develop_by_function(state: DevState, probes: np.ndarray, y: np.ndarray, *,
     return log
 
 
+# ─────────────────────────────────────────────────────────────────────
+# ④ 扩展：无监督「分工度」（DoL）方向 —— e4q
+# ─────────────────────────────────────────────────────────────────────
+#
+# `e4p` 的梯度方向用了 `y`，证明的是「给了方向它会用」，**不是**
+# 「发育能自己找到方向」。本节补上第三层：定义一个不依赖 `y` 的内部量，
+# 让每个细胞「自己知道」该往哪长。
+#
+# 核心想法：对每个细胞 `i`，计算「其余所有细胞的残差」
+#     r_{-i} = Σ_{j≠i} z_j · v_j
+# 然后看 `z_i`（细胞 i 自身的响应）与 `r_{-i}` 的**相关性**。
+# 如果 z_i 和 r_{-i} 负相关，说明细胞 i 在「抵消」其他细胞的误差——
+# 这就是**分工**。正相关意味着它在重复别人。
+#
+# DoL(i) = −corr(z_i, r_{-i})  （负号：正 DoL = 在抵消残差 = 有分工）
+#
+# 分裂方向：取 `−∂L/∂w_i` 的**无监督版本**，用 DoL 加权。
+# 这不需要 `y`，只依赖当前细胞网络的内部状态。
+
+DOL_EPS = 1e-9          # DoL 低于此值视为「无分工」
+
+
+def cell_dol(state: DevState, probes: np.ndarray) -> np.ndarray:
+    """每个细胞的「分工度」（Division of Labor）。
+
+    对细胞 `i`：
+        r_{-i} = Σ_{j≠i} z_j · v_j   （其余细胞的残差）
+        DoL(i) = −corr(z_i, r_{-i})
+
+    正值表示细胞 i 在「抵消」其他细胞的误差（有分工）；
+    负值表示它在重复别人。
+
+    **注意**：这里的 `v` 是临时拟合的读出权重，不是训练后的。
+    它只是用来量化「其余细胞能解释多少」的工具函数，不是真正的学习。
+    """
+    z = cell_features(state, probes)       # (m, n)
+    n = state.n
+    dol = np.zeros(n)
+
+    for i in range(n):
+        z_drop = np.delete(z, i, axis=1)  # (m, n-1)
+        if z_drop.shape[1] == 0:
+            dol[i] = 0.0
+            continue
+        v_drop, _ = fit_readout(z_drop, z[:, i])
+        r_minus_i = z_drop @ v_drop  # (m,) — 其余细胞对 cell i 的预测
+        zi = z[:, i]
+        cov = float(np.mean(zi * r_minus_i))
+        std_zi = max(float(np.std(zi)), DOL_EPS)
+        std_r = max(float(np.std(r_minus_i)), DOL_EPS)
+        dol[i] = -cov / (std_zi * std_r)  # 负号：正 DoL = 抵消残差
+
+    return dol
+
+
+def _dol_direction(state: DevState, probes: np.ndarray, i: int) -> np.ndarray | None:
+    """用 DoL 引导的分裂方向 —— **不依赖 `y`**。
+
+    思路：DoL 高的细胞「抵消残差」能力强，它分裂出的新细胞应该
+    往**进一步降低残差**的方向长。具体地：
+
+        direction = DoL(i) · (z_i − mean(z_{-i}))
+
+    其中 `mean(z_{-i})` 是其余细胞的平均响应。这个方向不需要 `y`，
+    只依赖当前细胞网络的内部状态。
+
+    **边界**：这证明的是「给定一个内部量，分裂会利用它」，
+    不是「发育能自己找到最优方向」。要验证后者需要更复杂的设定。
+    """
+    dol = cell_dol(state, probes)
+    z = cell_features(state, probes)       # (m, n)
+
+    if dol[i] < DOL_EPS:
+        return None  # DoL 太低，没有明确方向
+
+    # 其余细胞的平均响应
+    z_others = np.delete(z, i, axis=1)   # (m, n-1)
+    mean_others = z_others.mean(axis=1)  # (m,)
+
+    # 细胞 i 的响应减去其余细胞的平均 = 它独有的部分
+    unique_i = z[:, i] - mean_others     # (m,)
+
+    # 方向：unique_i 在输入空间上的投影
+    w_i = state.w_ref[i]
+    direction = (probes.T @ unique_i) / max(float(probes.shape[0]), 1.0)
+
+    # 按 DoL 加权
+    scale = max(float(np.linalg.norm(w_i)), DOL_EPS)
+    direction = direction / max(float(np.linalg.norm(direction)), DOL_EPS) * scale
+
+    return direction
+
+
+def step_functional(state: DevState, probes: np.ndarray, y: np.ndarray | None = None, *,
+                    rel_gain: float = 0.02, prune_tol: float = 1e-9,
+                    max_cells: int = MAX_CELLS,
+                    guidance: str = "blind",
+                    val: tuple[np.ndarray, np.ndarray] | None = None
+                    ) -> tuple[DevState, dict | None]:
+    """一次功能驱动的发育判定。
+
+    `guidance` 支持：
+        "blind"   — 正交盲点方向（e4p 默认）
+        "grad"    — 梯度引导，需要 `y`（e4p 对照）
+        "dol"     — DoL 引导，不需要 `y`（e4q）
+        "none"    — 复制式分裂
+
+    当 `guidance="dol"` 时，`y` 可以为 None。
+    """
+    l0 = task_loss(state, probes, y, val=val) if y is not None else 0.0
+    if l0 <= 0 and y is not None:
+        return state, None
+
+    # (1) 冗余细胞：去掉它对任务毫无影响
+    if state.n > MIN_CELLS and y is not None:
+        worst_i, worst_gain = None, np.inf
+        for i in range(state.n):
+            g = marginal_gain(state, probes, y, i, val=val)
+            if g < worst_gain:
+                worst_i, worst_gain = i, g
+        if worst_i is not None and worst_gain <= prune_tol * l0:
+            trial = _prune(state, worst_i)
+            return trial, {"kind": "prune", "cell": worst_i,
+                           "loss_before": l0,
+                           "loss_after": task_loss(trial, probes, y, val=val),
+                           "gain": 0.0, "n_before": state.n, "n_after": trial.n,
+                           "accepted": True, "reason": "该细胞边际贡献 ≈ 0"}
+
+    # (2) 有增益的分裂
+    if state.n < max_cells:
+        best = None
+        for i in range(state.n):
+            if guidance == "dol":
+                d = _dol_direction(state, probes, i)
+                trial = _split(state, i, direction=d) if d is not None else _split(state, i)
+            elif guidance == "grad":
+                if y is None:
+                    trial = _split(state, i)  # fallback to copy
+                else:
+                    d = _guided_direction(state, probes, y, i)
+                    trial = _split(state, i, direction=d) if d is not None else _split(state, i)
+            elif guidance == "blind":
+                trial = _split(state, i, probes=probes, orthogonalize=True)
+            else:  # "none" or unknown
+                trial = _split(state, i)
+
+            if y is not None:
+                l1 = task_loss(trial, probes, y, val=val)
+                gain = l0 - l1
+            else:
+                # 无监督模式：用 DoL 作为代理指标
+                dol_i = cell_dol(state, probes)[i] if guidance == "dol" else 0.0
+                gain = dol_i
+
+            if best is None or gain > best[1]:
+                best = (i, gain, trial)
+
+        if best is not None:
+            i, gain, trial = best
+            ev_kind = "split" if (y is not None and gain > rel_gain * l0) or \
+                                (y is None and guidance == "dol" and gain > 0.1) else "none"
+            return trial, {"kind": ev_kind, "cell": i, "gain": float(gain),
+                           "loss_before": l0 if y is not None else None,
+                           "n_before": state.n, "n_after": trial.n,
+                           "accepted": ev_kind == "split",
+                           "guidance": guidance}
+
+    return state, {"kind": "none", "accepted": False,
+                   "reason": "没有细胞带来足够增益，且没有冗余细胞",
+                   "loss": l0 if y is not None else None,
+                   "n_before": state.n, "n_after": state.n}
+
+
+def develop_by_function(state: DevState, probes: np.ndarray, y: np.ndarray | None = None, *,
+                        rounds: int = 20, rel_gain: float = 0.02,
+                        prune_tol: float = 1e-9,
+                        guidance: str = "blind",
+                        val: tuple[np.ndarray, np.ndarray] | None = None) -> list[dict]:
+    """按功能缺口发育，返回事件日志。
+
+    `guidance` 支持 "blind" / "grad" / "dol" / "none"。
+    当 `guidance="dol"` 时，`y` 可以为 None（无监督模式）。
+    """
+    log: list[dict] = []
+    seen: set[tuple] = set()
+    for r in range(rounds):
+        state, ev = step_functional(state, probes, y, rel_gain=rel_gain,
+                                    prune_tol=prune_tol, guidance=guidance,
+                                    val=val)
+        if ev is None:
+            break
+        ev["round"] = r
+        key = (ev["kind"], ev.get("n_before", state.n), ev.get("n_after", trial.n if 'trial' in dir() else state.n))
+        if key in seen:                     # 同一个事件重复出现 = 在等价类之间跳
+            ev["accepted"] = False
+            ev["reason"] = "事件重复，判定为振荡"
+            ev["stop_reason"] = "oscillation"
+            log.append(ev)
+            break
+        seen.add(key)
+        log.append(ev)
+        if not ev["accepted"]:
+            break
+    return log
+
+
 # 公共别名：`e4p` 要显式对比「复制式 / 正交式 / 引导式」三种分裂，
 # 私有的 `_split` 不适合从实验里直接调。
 split_cell = _split
