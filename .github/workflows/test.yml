@@ -20,8 +20,8 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          # 与开发环境一致：本机实测 Python 3.13.12
-          python-version: '3.13'
+          # 与开发环境一致：本机实测 Python 3.15.2
+          python-version: '3.15'
 
       - name: 安装依赖
         # requirements.txt 只有一行（numpy>=2.0,<3），装它不会引入任何 ML 库
