@@ -18,6 +18,7 @@
 | T-RES-03e | DONE | `src/child/develop.py` 双层判据 446 行 + `tests/test_develop.py` 18 项 + `experiments/e4o_develop.py` |
 | T-RES-04 | DONE | 功能判据：`develop.py` 边际增益 + `tests/test_functional.py` 17 项 + `experiments/e4p_functional.py` + `docs/13-功能判据.md` 162 行 |
 | T-RES-04q | DONE | DoL（分工度）：`develop.py` `cell_dol()` + `_dol_direction()` + `tests/test_e4q.py` 26 项 + `experiments/e4q_dol.py` + `docs/14-自发方向.md` 91 行 |
+| T-RES-04r | DONE | 多任务分工：`develop.py` `task_loss_multi()` + `marginal_gain_multi()` + `step_functional_multi()` + `develop_by_function_multi()` + `tests/test_e4r.py` 20 项 + `experiments/e4r_multitask.py` + `docs/15-多任务分工.md` 91 行 |
 
 ### T-RES-03 拆卡（手册要求 ≥4 子卡）
 
@@ -119,7 +120,7 @@ DoL 引导的轨迹与盲点不同，但不如梯度引导得远——说明 DoL
 
 ## 证据
 
-- `python -m unittest discover -s tests` → `Ran 139 tests in 6.986s` + `OK`
+- `python -m unittest discover -s tests` → `Ran 185 tests in ~9s` + `OK`
 - CI run 46601176377 → `completed success`，7 个步骤全 `success`
 - `python -m unittest tests.test_compliance` → `Ran 1 test` + `OK`
 - `find src -name '*.py' -exec cat {} + | wc -l` → `2062`；`tests` → `2011`；`experiments` → `6341`；`docs` → `4939`
@@ -155,7 +156,7 @@ macOS(Accelerate) 不抛、CI(OpenBLAS) 抛 `ValueError`。**同一个用例换�
 3. **④ 的方向来自有监督信号**（2026-12-05 更新）：功能判据已补（`docs/13`），
    `step_functional()` 现在同时判「改动可见」与「改动有用」。`e4p` 实测给梯度方向后轨迹
    `[1,2,3,4,5,6]` 后自停 —— 有方向了。**但梯度方向用了 `y`**，所以证明的是
-   「给了方向它会用」，**不是**「发育能自己找到方向」。 补了 DoL（分工度）作为无监督内部量，但 DoL **不是最优方向**（见 `docs/14` §5）。无监督时的方向来源仍未解决，
+   「给了方向它会用」，**不是**「发育能自己找到方向」。`e4q` 补了 DoL（分工度）作为无监督内部量，但 DoL **不是最优方向**（见 `docs/14` §5）。`e4r` 补了多任务分工（总增益最高的细胞分裂），但**不是最优 specialization 方向**。无监督时的方向来源仍未解决，
    `develop.py` 不得被当作「自发发育机制」引用。
 4. **结构测量依赖探针集**：`e4o` D 组三种探针集给出 `[4,5,4,3,2]` / `[4,5,6]` / `[4,3,2]`，
    不一致。跨实验比较结构距离时必须同时说明探针集。
