@@ -28,27 +28,23 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: 单元测试
-        # 139 项，其中 33 项是「防止自己骗自己」的不变量判据：
+        # 165 项，其中 33 项是「防止自己骗自己」的不变量判据：
         # 判据不得平凡通过 / 信号必须大于噪声底 / 恒定 η 不得收敛 /
         # A3 与 A5 必须测不同细胞 / LMS 必须是梯度场。
         # 这 33 项是全项目最有价值的资产 —— 它们会在下次有人说
         # 「我做出了不是训练的东西」时当场反驳。
-        #
-        # `continue-on-error` + 独立上报步骤：私有仓库的 Actions 日志要 admin
-        # 才能下载（API 403），失败用例名只能走 annotation 通道带出来 ——
-        # 那条 API 是公开可读的，见 check-runs/{id}/annotations。
         id: unittest
-        continue-on-error: true
         run: |
           set -o pipefail
           python -m unittest discover -s tests -v 2>&1 | tee /tmp/ut.log
 
       - name: 上报失败用例
-        if: steps.unittest.outcome == 'failure'
+        if: always()
         run: |
-          grep -E '^(FAIL|ERROR): ' /tmp/ut.log | sed 's/^/::error title=unit-test::/' || true
-          echo "::error title=unit-test::单元测试未通过，失败用例见上方 annotation"
-          exit 1
+          grep -E '^(FAIL|ERROR): ' /tmp/ut.log 2>/dev/null | sed 's/^/::error title=unit-test::/' || true
+          if grep -qE '^(FAIL|ERROR): ' /tmp/ut.log 2>/dev/null; then
+            echo "::error title=unit-test::单元测试未通过，失败用例见上方 annotation"
+          fi
 
       - name: 自研合规扫描
         # tests/test_compliance.py 已经包含这一项（用 ast 扫 src/ 下的
