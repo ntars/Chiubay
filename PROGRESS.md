@@ -27,6 +27,8 @@
 | T-RES-05 | DONE | 死亡判据：`develop.py` `cell_structural_contribution()` + `step_death()` + `develop_death()` + `tests/test_e5.py` 14 项 + `experiments/e5_death.py` + `docs/21-死亡判据.md` 64 行 |
 | T-RING-01 | DONE | ① 身体环：`src/child/body.py` 225 行 + `tests/test_body.py` 15 项 — 有限活动预算（不可再生） |
 | T-RING-02 | DONE | ② 耦合环：`src/child/coupling.py` 187 行 + `tests/test_coupling.py` 17 项 — 读写两条通道，无 obs/action/reward |
+| T-RING-03 | DONE | ⑤ 教育环：`src/child/education.py` 242 行 + `tests/test_education.py` 14 项 — 父母只塑形环境 |
+| T-RING-04 | DONE | ⑥ 代谢环：`src/child/metabolism.py` 256 行 + `tests/test_metabolism.py` 14 项 — 维持自身有成本 |
 
 ### T-RES-03 拆卡（手册要求 ≥4 子卡）
 
