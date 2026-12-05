@@ -25,6 +25,8 @@
 | T-RES-04v | DONE | 无监督方向来源：`develop.py` `_competition_direction()` + `step_competition()` + `develop_competition()` + `tests/test_e4v.py` 14 项 + `experiments/e4v_competition.py` + `docs/19-无监督方向来源.md` 64 行 |
 | T-RES-04w | DONE | 自组织 specialization：`develop.py` `_self_organized_direction()` + `step_self_organized()` + `develop_self_organized()` + `tests/test_e4w.py` 14 项 + `experiments/e4w_self_organized.py` + `docs/20-自组织 specialization.md` 64 行 |
 | T-RES-05 | DONE | 死亡判据：`develop.py` `cell_structural_contribution()` + `step_death()` + `develop_death()` + `tests/test_e5.py` 14 项 + `experiments/e5_death.py` + `docs/21-死亡判据.md` 64 行 |
+| T-RING-01 | DONE | ① 身体环：`src/child/body.py` 225 行 + `tests/test_body.py` 15 项 — 有限活动预算（不可再生） |
+| T-RING-02 | DONE | ② 耦合环：`src/child/coupling.py` 187 行 + `tests/test_coupling.py` 17 项 — 读写两条通道，无 obs/action/reward |
 
 ### T-RES-03 拆卡（手册要求 ≥4 子卡）
 
