@@ -854,6 +854,113 @@ def develop_competition(state: DevState, probes: np.ndarray, *,
     return log
 
 
+# ─────────────────────────────────────────────────────────────────────
+# ④ 扩展：自组织 specialization（e4w）——结合结构约束与竞争
+# ─────────────────────────────────────────────────────────────────────
+#
+# 当前所有方法都用了 y（标签），所以证明的是「给了方向它会用」，
+# **不是**「发育能自己找到方向」。
+# 本节补上第九层：细胞通过自组织（结构约束 + 竞争）找到 specialization。
+#
+# 核心问题：**细胞能否在没有 y（标签）的情况下，通过自组织找到 specialization？**
+#
+# 方法：结合结构距离（layer 1）与竞争（layer 8），通过自组织找到 specialization。
+# 每个细胞尝试覆盖不同的探针区域，当两个细胞重叠时，它们会互相排斥。
+
+SELF_ORGANIZE_ALPHA = 0.1     # 自组织强度
+
+
+def _self_organized_direction(state: DevState, probes: np.ndarray,
+                              i: int) -> np.ndarray | None:
+    """细胞 `i` 通过自组织找到的 specialization 方向。
+
+    思路：结合结构距离（layer 1）与竞争（layer 8），通过自组织找到 specialization。
+    每个细胞尝试覆盖不同的探针区域，当两个细胞重叠时，它们会互相排斥。
+
+        direction[i] = Σ_j (overlap[j, i] - threshold) · probes[j]
+
+    其中 `overlap[j, i]` 是细胞 j 与细胞 i 的重叠度。
+    """
+    z = cell_features(state, probes)       # (m, n)
+
+    # 计算每对细胞的重叠度（投影空间的余弦相似度）
+    overlaps = np.zeros((state.n, state.n))
+    for j in range(state.n):
+        for k in range(state.n):
+            if j != k:
+                # 重叠度 = 两个细胞对探针空间投影的余弦相似度
+                proj_j = z[:, j]
+                proj_k = z[:, k]
+                norm_j = np.linalg.norm(proj_j)
+                norm_k = np.linalg.norm(proj_k)
+                if norm_j > 1e-12 and norm_k > 1e-12:
+                    overlaps[j, k] = float(np.dot(proj_j, proj_k) / (norm_j * norm_k))
+                else:
+                    overlaps[j, k] = 0.0
+
+    # 向低重叠区域移动（自组织方向）
+    total_grad = np.zeros_like(state.w_ref[i])
+    for j in range(state.n):
+        if j != i:
+            # 如果重叠度高，向相反方向移动（排斥）
+            if overlaps[j, i] > 0.5:  # 阈值：重叠度超过 50% 时排斥
+                total_grad += -overlaps[j, i] * probes[:, j].mean(axis=0)
+
+    norm = float(np.linalg.norm(total_grad))
+    if norm < 1e-12:
+        return None
+
+    scale = max(float(np.linalg.norm(state.w_ref[i])), 1e-12)
+    return -total_grad / norm * scale
+
+
+def step_self_organized(state: DevState, probes: np.ndarray, *,
+                        lr: float = SPECIALIZE_LR) -> tuple[DevState, dict | None]:
+    """一次自组织判定：每个细胞通过自组织找到 specialization 方向。
+
+    这是**无监督方向来源**——不需要 y（标签）。
+    """
+    # 计算每个细胞的自组织方向
+    directions = []
+    for i in range(state.n):
+        d = _self_organized_direction(state, probes, i)
+        directions.append(d)
+
+    # 沿自组织方向调整 `w_ref`
+    new_w_ref = np.array(state.w_ref, copy=True)
+    for i in range(state.n):
+        if directions[i] is not None:
+            new_w_ref[i, :] += lr * directions[i]
+
+    trial = DevState(state.c.copy(), state.conn.copy(), new_w_ref)
+    return trial, {"kind": "self_organized", "n_before": state.n,
+                   "n_after": trial.n}
+
+
+def develop_self_organized(state: DevState, probes: np.ndarray, *,
+                           rounds: int = 30, lr: float = SPECIALIZE_LR) -> list[dict]:
+    """多任务自组织发育，返回事件日志。
+
+    每个细胞通过自组织找到 specialization 方向 —— 这是**无监督方向来源**。
+    """
+    log: list[dict] = []
+    seen: set[tuple] = set()
+    for r in range(rounds):
+        state, ev = step_self_organized(state, probes, lr=lr)
+        if ev is None:
+            break
+        ev["round"] = r
+        key = (ev["kind"], state.n)
+        if key in seen:
+            ev["accepted"] = False
+            ev["reason"] = "状态重复，判定为振荡"
+            log.append(ev)
+            break
+        seen.add(key)
+        log.append(ev)
+    return log
+
+
 # 公共别名：`e4p` 要显式对比「复制式 / 正交式 / 引导式」三种分裂，
 # 私有的 `_split` 不适合从实验里直接调。
 split_cell = _split
