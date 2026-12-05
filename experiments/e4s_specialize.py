@@ -13,7 +13,7 @@
 
 ## 产出
 
-`runs/e4s/report.json` — 四段结果 + 轨迹。
+`runs/e4s/report.json` — 三段结果 + 轨迹。
 """
 
 import argparse
