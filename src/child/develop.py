@@ -657,6 +657,110 @@ prune_cell = _prune
 
 
 # ─────────────────────────────────────────────────────────────────────
+# ④ 扩展：细胞调整 `w_ref` specialization（e4s）——无监督 specialization
+# ─────────────────────────────────────────────────────────────────────
+#
+# 当前 e4r 只是「复制式分裂」——新细胞继承母细胞的 `w_ref[i]`，没有调整。
+# 本节补上第五层：细胞可以**调整自己的 `w_ref`** 来 specialization 到特定任务。
+#
+# 核心问题：**细胞能否通过调整 `w_ref`，自发地 specialization 到不同任务？**
+#
+# 方法：对每个细胞 `i`，计算「该细胞对总损失的梯度」，然后沿 `-∂L/∂w_ref[i]`
+# 调整 `w_ref[i]`。这是**无监督 specialization**——不需要显式监督每个细胞
+# 应该 specialization 到哪个任务。
+
+SPECIALIZE_LR = 0.01       # specialization 学习率
+
+
+def _specialize_direction(state: DevState, probes: np.ndarray,
+                          tasks: list[np.ndarray], i: int) -> np.ndarray | None:
+    """细胞 `i` 对总损失的梯度方向 —— **无监督 specialization**。
+
+    思路：对每个任务 `t`，计算该细胞对该任务的梯度贡献，然后加权平均。
+    这是**无监督 specialization**——不需要显式监督每个细胞应该
+    specialization 到哪个任务。
+
+        ∂L/∂w_ref[i] = Σ_t (2/m) · (z@v_t - y_t) · v_t[i] · c_i · (1-z_i²) · probes
+
+    其中 `z = tanh(c·w_ref[i]·probes)`，`v_t` 是任务 `t` 的最优读出。
+    """
+    z = cell_features(state, probes)       # (m, n)
+
+    total_grad = np.zeros_like(state.w_ref[i])
+    for y in tasks:
+        v, _ = fit_readout(z, y)         # (n,) — 任务 t 的最优读出
+        resid = z @ v - y                # (m,) — 残差
+
+        m = max(int(y.shape[0]), 1)
+        dzdw = (1.0 - z[:, i] ** 2)[:, None] * probes * state.c[i]
+        g = (resid[:, None] * v[i] * dzdw).mean(axis=0)  # (d,)
+        total_grad += g
+
+    norm = float(np.linalg.norm(total_grad))
+    if norm < 1e-12:
+        return None
+
+    scale = max(float(np.linalg.norm(state.w_ref[i])), 1e-12)
+    return -total_grad / norm * scale
+
+
+def step_specialize(state: DevState, probes: np.ndarray,
+                    tasks: list[np.ndarray], *,
+                    lr: float = SPECIALIZE_LR) -> tuple[DevState, dict | None]:
+    """一次 specialization 判定：每个细胞沿总损失梯度调整 `w_ref`。
+
+    这是**无监督 specialization**——不需要显式监督每个细胞应该
+    specialization 到哪个任务。
+    """
+    l0 = task_loss_multi(state, probes, tasks)
+
+    # 计算每个细胞的 specialization 方向
+    directions = []
+    for i in range(state.n):
+        d = _specialize_direction(state, probes, tasks, i)
+        directions.append(d)
+
+    # 沿梯度方向调整 `w_ref`
+    new_w_ref = np.array(state.w_ref, copy=True)
+    for i in range(state.n):
+        if directions[i] is not None:
+            new_w_ref[i, :] += lr * directions[i]
+
+    trial = DevState(state.c.copy(), state.conn.copy(), new_w_ref)
+    l1 = task_loss_multi(trial, probes, tasks)
+
+    gain = l0 - l1
+    return trial, {"kind": "specialize", "loss_before": l0,
+                   "loss_after": l1, "gain": float(gain),
+                   "n_before": state.n, "n_after": trial.n}
+
+
+def develop_specialize(state: DevState, probes: np.ndarray,
+                       tasks: list[np.ndarray], *,
+                       rounds: int = 30, lr: float = SPECIALIZE_LR) -> list[dict]:
+    """多任务 specialization 发育，返回事件日志。
+
+    每个细胞沿总损失梯度调整 `w_ref` —— 这是**无监督 specialization**。
+    """
+    log: list[dict] = []
+    seen: set[tuple] = set()
+    for r in range(rounds):
+        state, ev = step_specialize(state, probes, tasks, lr=lr)
+        if ev is None:
+            break
+        ev["round"] = r
+        key = (ev["kind"], state.n)
+        if key in seen:
+            ev["accepted"] = False
+            ev["reason"] = "状态重复，判定为振荡"
+            log.append(ev)
+            break
+        seen.add(key)
+        log.append(ev)
+    return log
+
+
+# ─────────────────────────────────────────────────────────────────────
 # ④ 扩展：多任务环境（e4r）——细胞自发分工
 # ─────────────────────────────────────────────────────────────────────
 #
