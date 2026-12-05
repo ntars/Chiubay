@@ -754,6 +754,106 @@ def develop_specialize(state: DevState, probes: np.ndarray,
     return log
 
 
+# ─────────────────────────────────────────────────────────────────────
+# ④ 扩展：无监督方向来源（e4v）——细胞通过竞争自发找到 specialization
+# ─────────────────────────────────────────────────────────────────────
+#
+# 当前所有方法都用了 y（标签），所以证明的是「给了方向它会用」，
+# **不是**「发育能自己找到方向」。
+# 本节补上第八层：细胞通过竞争自发找到 specialization 方向。
+#
+# 核心问题：**细胞能否在没有 y（标签）的情况下，自发地找到 specialization 方向？**
+#
+# 方法：通过细胞间竞争（而非 y）来驱动 specialization。每个细胞尝试覆盖
+# 不同的探针区域，通过竞争自然形成 specialization 模式。
+
+COMPETITION_ALPHA = 0.1       # 竞争强度
+
+
+def _competition_direction(state: DevState, probes: np.ndarray,
+                           i: int) -> np.ndarray | None:
+    """细胞 `i` 通过竞争找到的 specialization 方向。
+
+    思路：计算每个细胞对探针空间的覆盖度，然后向未覆盖区域移动。
+    这是**无监督方向来源**——不需要 y（标签）。
+
+        direction[i] = Σ_j (coverage[j] - coverage[i]) · probes[j]
+
+    其中 `coverage[j]` 是细胞 j 对探针空间的覆盖度。
+    """
+    z = cell_features(state, probes)       # (m, n)
+
+    # 计算每个细胞的覆盖度（对探针空间的贡献）
+    coverages = []
+    for j in range(state.n):
+        # 覆盖度 = 该细胞对探针空间的投影方差
+        proj = z[:, j] ** 2
+        coverages.append(float(np.mean(proj)))
+
+    # 向未覆盖区域移动（竞争方向）
+    total_grad = np.zeros_like(state.w_ref[i])
+    for j in range(state.n):
+        if j != i:
+            # 向覆盖度低于自己的细胞方向移动（竞争）
+            diff = coverages[j] - coverages[i]
+            if diff > 0:  # j 覆盖更多，向相反方向移动（竞争）
+                total_grad += -diff * probes[:, j].mean(axis=0)
+
+    norm = float(np.linalg.norm(total_grad))
+    if norm < 1e-12:
+        return None
+
+    scale = max(float(np.linalg.norm(state.w_ref[i])), 1e-12)
+    return -total_grad / norm * scale
+
+
+def step_competition(state: DevState, probes: np.ndarray, *,
+                     lr: float = SPECIALIZE_LR) -> tuple[DevState, dict | None]:
+    """一次竞争判定：每个细胞通过竞争找到 specialization 方向。
+
+    这是**无监督方向来源**——不需要 y（标签）。
+    """
+    # 计算每个细胞的竞争方向
+    directions = []
+    for i in range(state.n):
+        d = _competition_direction(state, probes, i)
+        directions.append(d)
+
+    # 沿竞争方向调整 `w_ref`
+    new_w_ref = np.array(state.w_ref, copy=True)
+    for i in range(state.n):
+        if directions[i] is not None:
+            new_w_ref[i, :] += lr * directions[i]
+
+    trial = DevState(state.c.copy(), state.conn.copy(), new_w_ref)
+    return trial, {"kind": "competition", "n_before": state.n,
+                   "n_after": trial.n}
+
+
+def develop_competition(state: DevState, probes: np.ndarray, *,
+                        rounds: int = 30, lr: float = SPECIALIZE_LR) -> list[dict]:
+    """多任务竞争发育，返回事件日志。
+
+    每个细胞通过竞争找到 specialization 方向 —— 这是**无监督方向来源**。
+    """
+    log: list[dict] = []
+    seen: set[tuple] = set()
+    for r in range(rounds):
+        state, ev = step_competition(state, probes, lr=lr)
+        if ev is None:
+            break
+        ev["round"] = r
+        key = (ev["kind"], state.n)
+        if key in seen:
+            ev["accepted"] = False
+            ev["reason"] = "状态重复，判定为振荡"
+            log.append(ev)
+            break
+        seen.add(key)
+        log.append(ev)
+    return log
+
+
 # 公共别名：`e4p` 要显式对比「复制式 / 正交式 / 引导式」三种分裂，
 # 私有的 `_split` 不适合从实验里直接调。
 split_cell = _split
