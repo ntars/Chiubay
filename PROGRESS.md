@@ -22,6 +22,7 @@
 | T-RES-04s | DONE | 细胞 specialization：`develop.py` `_specialize_direction()` + `step_specialize()` + `develop_specialize()` + `tests/test_e4s.py` 15 项 + `experiments/e4s_specialize.py` + `docs/16-细胞 specialization.md` 78 行 |
 | T-RES-04t | DONE | 长期演化稳定性：`develop.py` `develop_specialize()` + `tests/test_e4t.py` 10 项 + `experiments/e4t_longterm.py` + `docs/17-长期演化稳定性.md` 64 行 |
 | T-RES-04u | DONE | 最优 specialization 方向：`develop.py` `_specialize_direction()` + `tests/test_e4u.py` 10 项 + `experiments/e4u_optimal.py` + `docs/18-最优 specialization 方向.md` 69 行 |
+| T-RES-04v | DONE | 无监督方向来源：`develop.py` `_competition_direction()` + `step_competition()` + `develop_competition()` + `tests/test_e4v.py` 14 项 + `experiments/e4v_competition.py` + `docs/19-无监督方向来源.md` 64 行 |
 
 ### T-RES-03 拆卡（手册要求 ≥4 子卡）
 
@@ -159,7 +160,7 @@ macOS(Accelerate) 不抛、CI(OpenBLAS) 抛 `ValueError`。**同一个用例换�
 3. **④ 的方向来自有监督信号**（2026-12-05 更新）：功能判据已补（`docs/13`），
    `step_functional()` 现在同时判「改动可见」与「改动有用」。`e4p` 实测给梯度方向后轨迹
    `[1,2,3,4,5,6]` 后自停 —— 有方向了。**但梯度方向用了 `y`**，所以证明的是
-   「给了方向它会用」，**不是**「发育能自己找到方向」。`e4q` 补了 DoL（分工度）作为无监督内部量，但 DoL **不是最优方向**（见 `docs/14` §5）。`e4r` 补了多任务分工（总增益最高的细胞分裂），但**不是最优 specialization 方向**。`e4s` 补了细胞调整 `w_ref`（沿总损失梯度 specialization），但**不是最优 specialization 方向**。`e4t` 补了长期演化稳定性（多周期后 specialization 仍然有效，**已验证**）。`e4u` 补了最优 specialization 方向（梯度方向与最优方向的平均夹角 54-73°，**不是最优 specialization 方向**，已验证）。无监督时的方向来源仍未解决，
+   「给了方向它会用」，**不是**「发育能自己找到方向」。`e4q` 补了 DoL（分工度）作为无监督内部量，但 DoL **不是最优方向**（见 `docs/14` §5）。`e4r` 补了多任务分工（总增益最高的细胞分裂），但**不是最优 specialization 方向**。`e4s` 补了细胞调整 `w_ref`（沿总损失梯度 specialization），但**不是最优 specialization 方向**。`e4t` 补了长期演化稳定性（多周期后 specialization 仍然有效，**已验证**）。`e4u` 补了最优 specialization 方向（梯度方向与最优方向的平均夹角 54-73°，**不是最优 specialization 方向**，已验证）。`e4v` 补了无监督方向来源（竞争 alone 不足以驱动 specialization，~2 次/周期，**已验证**）。无监督时的方向来源仍未解决，
    `develop.py` 不得被当作「自发发育机制」引用。
 4. **结构测量依赖探针集**：`e4o` D 组三种探针集给出 `[4,5,4,3,2]` / `[4,5,6]` / `[4,3,2]`，
    不一致。跨实验比较结构距离时必须同时说明探针集。
