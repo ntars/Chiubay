@@ -654,3 +654,132 @@ def develop_by_function(state: DevState, probes: np.ndarray, y: np.ndarray | Non
 # 私有的 `_split` 不适合从实验里直接调。
 split_cell = _split
 prune_cell = _prune
+
+
+# ─────────────────────────────────────────────────────────────────────
+# ④ 扩展：多任务环境（e4r）——细胞自发分工
+# ─────────────────────────────────────────────────────────────────────
+#
+# `e4q` 证明了「给定一个内部量，分裂会利用它」，但 DoL **不是最优方向**。
+# 本节补上第四层：多任务环境下的自发分工。
+#
+# 核心问题：**细胞能否在没有显式监督的情况下，自发地 specialization 到不同任务？**
+#
+# 方法：K 个任务（y_1, ..., y_K），每个细胞可以 specialization 到子集。
+# 分裂时选择「该任务边际增益最高的」作为分裂方向。
+
+MULTI_TASK_REL_GAIN = 0.02       # 多任务模式下相对增益阈值
+
+
+def task_loss_multi(state: DevState, probes: np.ndarray,
+                    tasks: list[np.ndarray]) -> float:
+    """多任务总损失：所有任务的 MSE 之和。"""
+    z = cell_features(state, probes)       # (m, n)
+    total_loss = 0.0
+    for y in tasks:
+        v, _ = fit_readout(z, y)
+        total_loss += float(np.mean((z @ v - y) ** 2))
+    return total_loss
+
+
+def marginal_gain_multi(state: DevState, probes: np.ndarray,
+                        tasks: list[np.ndarray], i: int) -> float:
+    """多任务边际增益：去掉细胞 i 后总损失增加多少。"""
+    z = cell_features(state, probes)       # (m, n)
+    total_loss_all = 0.0
+    for y in tasks:
+        v, _ = fit_readout(z, y)
+        total_loss_all += float(np.mean((z @ v - y) ** 2))
+
+    z_drop = np.delete(z, i, axis=1)     # (m, n-1)
+    total_loss_drop = 0.0
+    for y in tasks:
+        v_drop, _ = fit_readout(z_drop, y)
+        total_loss_drop += float(np.mean((z_drop @ v_drop - y) ** 2))
+
+    return total_loss_drop - total_loss_all
+
+
+def step_functional_multi(state: DevState, probes: np.ndarray,
+                          tasks: list[np.ndarray], *,
+                          rel_gain: float = MULTI_TASK_REL_GAIN,
+                          prune_tol: float = 1e-9,
+                          max_cells: int = MAX_CELLS) -> tuple[DevState, dict | None]:
+    """多任务功能驱动的发育判定。
+
+    分裂时选择「该任务边际增益最高的」作为分裂方向 —— 这是**自发分工**。
+    不需要显式监督每个细胞应该 specialization 到哪个任务。
+    """
+    l0 = task_loss_multi(state, probes, tasks)
+
+    # (1) 冗余细胞：去掉它对总任务毫无影响
+    if state.n > MIN_CELLS:
+        worst_i, worst_gain = None, np.inf
+        for i in range(state.n):
+            g = marginal_gain_multi(state, probes, tasks, i)
+            if g < worst_gain:
+                worst_i, worst_gain = i, g
+        if worst_i is not None and worst_gain <= prune_tol * l0:
+            trial = _prune(state, worst_i)
+            return trial, {"kind": "prune", "cell": worst_i,
+                           "loss_before": l0,
+                           "loss_after": task_loss_multi(trial, probes, tasks),
+                           "gain": 0.0, "n_before": state.n, "n_after": trial.n,
+                           "accepted": True, "reason": "该细胞边际贡献 ≈ 0"}
+
+    # (2) 有增益的分裂：选择总增益最高的细胞进行分裂
+    if state.n < max_cells:
+        best = None
+        for i in range(state.n):
+            g = marginal_gain_multi(state, probes, tasks, i)
+            trial = _split(state, i)  # 复制式分裂，方向由任务决定
+            l1 = task_loss_multi(trial, probes, tasks)
+            gain = l0 - l1
+            if best is None or gain > best[1]:
+                best = (i, gain, trial)
+
+        if best is not None:
+            i, gain, trial = best
+            ev_kind = "split" if gain > rel_gain * l0 else "none"
+            return trial, {"kind": ev_kind, "cell": i, "gain": float(gain),
+                           "rel_gain": float(gain / l0) if l0 > 0 else 0.0,
+                           "loss_before": l0, "loss_after": task_loss_multi(trial, probes, tasks),
+                           "n_before": state.n, "n_after": trial.n,
+                           "accepted": ev_kind == "split"}
+
+    return state, {"kind": "none", "accepted": False,
+                   "reason": "没有细胞带来足够增益，且没有冗余细胞",
+                   "loss": l0, "n_before": state.n, "n_after": state.n}
+
+
+def develop_by_function_multi(state: DevState, probes: np.ndarray,
+                              tasks: list[np.ndarray], *,
+                              rounds: int = 20,
+                              rel_gain: float = MULTI_TASK_REL_GAIN,
+                              prune_tol: float = 1e-9) -> list[dict]:
+    """多任务功能驱动的发育，返回事件日志。
+
+    分裂时选择「总增益最高的」细胞进行分裂 —— 这是**自发分工**。
+    """
+    log: list[dict] = []
+    seen: set[tuple] = set()
+    for r in range(rounds):
+        state, ev = step_functional_multi(state, probes, tasks,
+                                          rel_gain=rel_gain,
+                                          prune_tol=prune_tol)
+        if ev is None:
+            break
+        ev["round"] = r
+        key = (ev["kind"], ev.get("n_before", state.n),
+               ev.get("n_after", state.n))
+        if key in seen:
+            ev["accepted"] = False
+            ev["reason"] = "事件重复，判定为振荡"
+            ev["stop_reason"] = "oscillation"
+            log.append(ev)
+            break
+        seen.add(key)
+        log.append(ev)
+        if not ev["accepted"]:
+            break
+    return log
