@@ -100,7 +100,7 @@
 | `trainer.py` | 192 | REINFORCE 对照基线（ADR-002 授权） | **保留，不许在此文件上继续演进** |
 | `stats.py` | 54 | IQM 定义修正 | 工具，保留 |
 | `structure.py` | 286 | 结构距离（`docs/12`）：精确 Wasserstein + 谱距离 + 噪声底 + 基数项 | 21 项测试，τ 已标定 |
-| `develop.py` | 785 | ④ 四层判据：结构距离（`docs/12`）管「变了吗」，边际增益（`docs/13`）管「变得有用吗」，DoL（`docs/14`）管「谁有独特贡献」，多任务分工（`docs/15`）管「如何自发 specialization」。18 + 17 + 26 + 20 项测试。有指导时有方向（`n: 1→6` 后自停）；**梯度方向用 `y`，是有监督的，不得写成「发育能自己找到方向」**；DoL 是内部量，不是最优方向；多任务分裂选择「总增益最高的」细胞，不是最优 specialization |
+| `develop.py` | 889 | ④ 五层判据：结构距离（`docs/12`）管「变了吗」，边际增益（`docs/13`）管「变得有用吗」，DoL（`docs/14`）管「谁有独特贡献」，多任务分工（`docs/15`）管「如何自发 specialization」，细胞调整 `w_ref`（`docs/16`）管「如何无监督 specialization」。18 + 17 + 26 + 20 + 15 项测试。有指导时有方向（`n: 1→6` 后自停）；**梯度方向用 `y`，是有监督的，不得写成「发育能自己找到方向」**；DoL 是内部量，不是最优方向；多任务分裂选择「总增益最高的」细胞，不是最优 specialization；细胞调整 `w_ref` 是**无监督 specialization**——不需要显式监督每个细胞应该 specialization 到哪个任务 |
 
 两个踩坑结论：`top_k` **必须 ≥2**（k=1 时 softmax 是 one-hot，jacobian `s(δ−s)` 恒 0，
 门控梯度精确为 0）；`use_bridge` 默认 `False`（单任务无增益，桥引入噪声）。
@@ -110,7 +110,7 @@ MDP 框架遗留，外部零引用。**别再照着 `docs/05`（已作废）的 
 
 ### 3.3 `tests/` 126 项 / `experiments/` 24 个
 
-测试分布：`test_e3_invariants` 33 项（**最值钱的资产**）、`test_lse` 21、`test_structure` 21、`test_e4q` 26（**新增：DoL 方向**）、`test_e4r` 20（**新增：多任务分工**）、`test_develop` 18、
+测试分布：`test_e3_invariants` 33 项（**最值钱的资产**）、`test_lse` 21、`test_structure` 21、`test_e4q` 26（**新增：DoL 方向**）、`test_e4r` 20（**新增：多任务分工**）、`test_e4s` 15（**新增：细胞调整 `w_ref` specialization**）、`test_develop` 18、
 `test_gridworld` 11、`test_trainer` 8、`test_tensor` 6、`test_throughput`/`test_mlp_xor`/`test_compliance`/`test_checkpoint` 各 1。
 
 | 实验组 | 文件 | 状态 |
@@ -124,6 +124,7 @@ MDP 框架遗留，外部零引用。**别再照着 `docs/05`（已作废）的 
 | E4 判定探针 | `e4l_env_definition_probe` | 判 `e4j` 异常：换环境基后 db 0.003→0.613 |
 | E4 自发方向（e4q） | `e4q_dol` | DoL（分工度）：不依赖 `y` 的内部量，独特细胞有低 DoL |
 | E4 多任务分工（e4r） | `e4r_multitask` | K 个任务的总损失，分裂选「总增益最高的」细胞 |
+| E4 细胞 specialization（e4s） | `e4s_specialize` | 细胞调整 `w_ref` 沿总损失梯度 — **无监督 specialization** |
 
 ## 4. 测试规范
 
@@ -196,11 +197,12 @@ I3/A4/E5 依赖两层判据，缺一层就会出现「一直在变、始终没�
 | 功能 | `docs/13`（v0.1） | 变了之后**有用吗** | `gain > rel_gain · L` |
 | 分工 | `docs/14`（v0.1） | 谁有**独特贡献** | `DoL(i)` — 低 DoL = 好分裂候选 |
 | 多任务 | `docs/15`（v0.1） | 如何**自发 specialization** | `argmax_i marginal_gain(i)` — 总增益最高的细胞分裂 |
+| specialization | `docs/16`（v0.1） | 如何**无监督 specialization** | `∂L/∂w_ref[i]` — 沿总损失梯度调整 `w_ref` |
 
 `docs/12` 的四问（零点 / 重标定不变 / 噪声底 / 养育 vs 结构）已在 §3 自答，实测见
 `e4m`（τ 标定）与 `e4n`（η² 双因素：结构 0.9226 vs 养育 0.0066）。
 `docs/13` 补上「有用性」：**复制式分裂的边际增益精确为 0**（列空间不变），正交盲点
-2.22%，梯度引导 81.62%。`docs/14` 补上「独特性」：DoL = (||r_{-i}||² - ||r_all||²) / max(||r_all||², ε)，**低 DoL = 独特细胞（好分裂候选）**。`docs/15` 补上「多任务分工」：**总增益最高的细胞分裂**，不需要显式监督每个细胞应该 specialization 到哪个任务。四层都过，才算一次真正的发育事件。
+2.22%，梯度引导 81.62%。`docs/14` 补上「独特性」：DoL = (||r_{-i}||² - ||r_all||²) / max(||r_all||², ε)，**低 DoL = 独特细胞（好分裂候选）**。`docs/15` 补上「多任务分工」：**总增益最高的细胞分裂**，不需要显式监督每个细胞应该 specialization 到哪个任务。`docs/16` 补上「无监督 specialization」：**细胞沿总损失梯度调整 `w_ref`**，不需要显式监督每个细胞应该 specialization 到哪个任务。五层都过，才算一次真正的发育事件。
 
 **别只拿结构距离当发育判据**——`e4o` 就是这么做的，轨迹 `[4,5,6,5,4,3,2]`。
 
@@ -269,7 +271,7 @@ I3/A4/E5 依赖两层判据，缺一层就会出现「一直在变、始终没�
 
 ### 7.3 文档状态
 
-`docs/00` 有效（目标、硬约束）；`docs/01` 部分有效（S0–S5 被 `docs/09` §2 取代）；`docs/05` **作废**（Inner Screen，MDP 框架）；`docs/06/07/08` 被 `docs/09` §5 吸收并重审；`docs/09` 架构权威；`docs/10` 改判权威；`docs/11` 判决权威；`docs/12` 结构距离 v0.2；`docs/13` 功能判据 v0.1；**`docs/14` 自发方向（DoL）v0.1；`docs/15` 多任务分工 v0.1**。
+`docs/00` 有效（目标、硬约束）；`docs/01` 部分有效（S0–S5 被 `docs/09` §2 取代）；`docs/05` **作废**（Inner Screen，MDP 框架）；`docs/06/07/08` 被 `docs/09` §5 吸收并重审；`docs/09` 架构权威；`docs/10` 改判权威；`docs/11` 判决权威；`docs/12` 结构距离 v0.2；`docs/13` 功能判据 v0.1；**`docs/14` 自发方向（DoL）v0.1；`docs/15` 多任务分工 v0.1；`docs/16` 细胞 specialization（`w_ref` 调整）v0.1**。
 
 ## 8. 术语表
 
