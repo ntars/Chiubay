@@ -24,6 +24,7 @@
 | T-RES-04u | DONE | 最优 specialization 方向：`develop.py` `_specialize_direction()` + `tests/test_e4u.py` 10 项 + `experiments/e4u_optimal.py` + `docs/18-最优 specialization 方向.md` 69 行 |
 | T-RES-04v | DONE | 无监督方向来源：`develop.py` `_competition_direction()` + `step_competition()` + `develop_competition()` + `tests/test_e4v.py` 14 项 + `experiments/e4v_competition.py` + `docs/19-无监督方向来源.md` 64 行 |
 | T-RES-04w | DONE | 自组织 specialization：`develop.py` `_self_organized_direction()` + `step_self_organized()` + `develop_self_organized()` + `tests/test_e4w.py` 14 项 + `experiments/e4w_self_organized.py` + `docs/20-自组织 specialization.md` 64 行 |
+| T-RES-05 | DONE | 死亡判据：`develop.py` `cell_structural_contribution()` + `step_death()` + `develop_death()` + `tests/test_e5.py` 14 项 + `experiments/e5_death.py` + `docs/21-死亡判据.md` 64 行 |
 
 ### T-RES-03 拆卡（手册要求 ≥4 子卡）
 
@@ -125,7 +126,7 @@ DoL 引导的轨迹与盲点不同，但不如梯度引导得远——说明 DoL
 
 ## 证据
 
-- `python -m unittest discover -s tests` → `Ran 248 tests in ~9s` + `OK`
+- `python -m unittest discover -s tests` → `Ran 262 tests in ~10s` + `OK`
 - CI run 46601176377 → `completed success`，7 个步骤全 `success`
 - `python -m unittest tests.test_compliance` → `Ran 1 test` + `OK`
 - `find src -name '*.py' -exec cat {} + | wc -l` → `2062`；`tests` → `2011`；`experiments` → `6341`；`docs` → `4939`
@@ -161,7 +162,7 @@ macOS(Accelerate) 不抛、CI(OpenBLAS) 抛 `ValueError`。**同一个用例换�
 3. **④ 的方向来自有监督信号**（2026-12-05 更新）：功能判据已补（`docs/13`），
    `step_functional()` 现在同时判「改动可见」与「改动有用」。`e4p` 实测给梯度方向后轨迹
    `[1,2,3,4,5,6]` 后自停 —— 有方向了。**但梯度方向用了 `y`**，所以证明的是
-   「给了方向它会用」，**不是**「发育能自己找到方向」。`e4q` 补了 DoL（分工度）作为无监督内部量，但 DoL **不是最优方向**（见 `docs/14` §5）。`e4r` 补了多任务分工（总增益最高的细胞分裂），但**不是最优 specialization 方向**。`e4s` 补了细胞调整 `w_ref`（沿总损失梯度 specialization），但**不是最优 specialization 方向**。`e4t` 补了长期演化稳定性（多周期后 specialization 仍然有效，**已验证**）。`e4u` 补了最优 specialization 方向（梯度方向与最优方向的平均夹角 54-73°，**不是最优 specialization 方向**，已验证）。`e4v` 补了无监督方向来源（竞争 alone 不足以驱动 specialization，~2 次/周期，**已验证**）。`e4w` 补了自组织 specialization（结构约束 + 竞争 alone 不足以驱动 specialization，~2 次/周期，**已验证**）。无监督时的方向来源仍未解决，
+   「给了方向它会用」，**不是**「发育能自己找到方向」。`e4q` 补了 DoL（分工度）作为无监督内部量，但 DoL **不是最优方向**（见 `docs/14` §5）。`e4r` 补了多任务分工（总增益最高的细胞分裂），但**不是最优 specialization 方向**。`e4s` 补了细胞调整 `w_ref`（沿总损失梯度 specialization），但**不是最优 specialization 方向**。`e4t` 补了长期演化稳定性（多周期后 specialization 仍然有效，**已验证**）。`e4u` 补了最优 specialization 方向（梯度方向与最优方向的平均夹角 54-73°，**不是最优 specialization 方向**，已验证）。`e4v` 补了无监督方向来源（竞争 alone 不足以驱动 specialization，~2 次/周期，**已验证**）。`e4w` 补了自组织 specialization（结构约束 + 竞争 alone 不足以驱动 specialization，~2 次/周期，**已验证**）。`e5` 补了死亡判据（结构贡献非常小，order of 1e-5 to 1e-34，**已验证**）。无监督时的方向来源仍未解决，
    `develop.py` 不得被当作「自发发育机制」引用。
 4. **结构测量依赖探针集**：`e4o` D 组三种探针集给出 `[4,5,4,3,2]` / `[4,5,6]` / `[4,3,2]`，
    不一致。跨实验比较结构距离时必须同时说明探针集。

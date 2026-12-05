@@ -961,6 +961,84 @@ def develop_self_organized(state: DevState, probes: np.ndarray, *,
     return log
 
 
+# ─────────────────────────────────────────────────────────────────────
+# E5 死亡判据：细胞何时「死」？
+# ─────────────────────────────────────────────────────────────────────
+#
+# 当前所有方法都用了 y（标签），所以证明的是「给了方向它会用」，
+# **不是**「发育能自己找到方向」。
+# 本节补上 E5：死亡判据。
+#
+# 核心问题：**细胞何时应该「死」？**
+#
+# 方法：基于结构距离的死亡判据。当细胞的结构贡献低于某个阈值时，它应该「死」。
+
+DEATH_THRESHOLD = 0.01        # 死亡阈值
+
+
+def cell_structural_contribution(state: DevState, probes: np.ndarray,
+                                 i: int) -> float:
+    """细胞 `i` 的结构贡献：去掉它之后结构距离增加多少。
+
+    这是**死亡判据**的基础——当细胞的结构贡献低于某个阈值时，它应该「死」。
+    """
+    z = cell_features(state, probes)       # (m, n)
+
+    # 当前结构距离（所有细胞）
+    total_loss_all = task_loss_multi(state, probes, [z])
+
+    # 去掉细胞 i 后的结构距离
+    z_drop = np.delete(z, i, axis=1)     # (m, n-1)
+    total_loss_drop = task_loss_multi(DevState(state.c.copy(), state.conn.copy(),
+                                               np.delete(state.w_ref, i, axis=0)),
+                                      probes, [z_drop])
+
+    return total_loss_drop - total_loss_all
+
+
+def step_death(state: DevState, probes: np.ndarray) -> tuple[DevState, dict | None]:
+    """一次死亡判定：检查是否有细胞应该「死」。
+
+    这是**死亡判据**——当细胞的结构贡献低于某个阈值时，它应该「死」。
+    """
+    # 检查每个细胞的结构贡献
+    for i in range(state.n):
+        contrib = cell_structural_contribution(state, probes, i)
+        if contrib <= DEATH_THRESHOLD * task_loss_multi(state, probes, [cell_features(state, probes)]):
+            # 细胞 i 应该「死」
+            trial = _prune(state, i)
+            return trial, {"kind": "death", "cell": i,
+                           "structural_contribution": float(contrib),
+                           "n_before": state.n, "n_after": trial.n}
+
+    return state, {"kind": "none", "accepted": False,
+                   "reason": "没有细胞应该死"}
+
+
+def develop_death(state: DevState, probes: np.ndarray, *,
+                  rounds: int = 30) -> list[dict]:
+    """多任务死亡发育，返回事件日志。
+
+    每个细胞检查结构贡献，低于阈值的「死」。
+    """
+    log: list[dict] = []
+    seen: set[tuple] = set()
+    for r in range(rounds):
+        state, ev = step_death(state, probes)
+        if ev is None:
+            break
+        ev["round"] = r
+        key = (ev["kind"], state.n)
+        if key in seen:
+            ev["accepted"] = False
+            ev["reason"] = "状态重复，判定为振荡"
+            log.append(ev)
+            break
+        seen.add(key)
+        log.append(ev)
+    return log
+
+
 # 公共别名：`e4p` 要显式对比「复制式 / 正交式 / 引导式」三种分裂，
 # 私有的 `_split` 不适合从实验里直接调。
 split_cell = _split
