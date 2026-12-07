@@ -30,31 +30,28 @@ from src.child.body import (
 )
 from src.child.metabolism import (
     MetabolismBudget,
-    MetabolismPressure,
     test_infinite_budget_random_behavior,
 )
 
 
-def _learn_step(
+def _explore_step(
     state: np.ndarray,
     probes: np.ndarray,
-    pressure: np.ndarray,
     rng: np.random.Generator,
     cell_indices: list[int] | None = None,
 ) -> np.ndarray:
-    """模拟细胞学习：向低能耗方向移动。
+    """模拟细胞探索：向随机方向移动（不是向零状态收敛）。
 
     关键设计（`docs/09` §5.4 M 栏）：
-        - 每个细胞向自己的"低能耗状态"学习（不是随机目标）
-        - 紧预算下，只有低能耗的细胞能存活并学习 → 高偏好
-        - 无限预算下，所有细胞均匀探索 → 低偏好
+        - 每个细胞向自己的"随机探索方向"移动（不是向零状态收敛）
+        - 紧预算下，只有"恰好"在低能耗方向的细胞能继续学习 → 高偏好
+        - 松预算下，所有细胞自由探索不同方向 → 低偏好
 
     参数：
         state: (n, d) 细胞状态矩阵
         probes: (m, d) 探针（用于计算活动量）
-        pressure: (n,) 每个细胞的代谢压力（越高越需要降低消耗）
         rng: 随机数生成器
-        cell_indices: 要学习的细胞索引列表（None = 全部）
+        cell_indices: 要探索的细胞索引列表（None = 全部）
 
     返回：
         更新后的状态矩阵 (n, d)
@@ -65,19 +62,16 @@ def _learn_step(
     if cell_indices is None:
         cell_indices = list(range(n))
 
-    for idx, i in enumerate(cell_indices):
-        # 关键：每个细胞向自己的"低能耗状态"学习
-        # 学习方向 = -当前活动量梯度（向低能耗移动）
-        gradient = state[i].copy()  # 当前状态的梯度
+    for i in cell_indices:
+        # 关键：每个细胞向自己的"随机探索方向"移动（不是向零状态收敛）
+        # 探索方向 = 当前状态的随机扰动（模拟分裂/变异）
+        exploration_direction = rng.normal(size=state.shape[1])
 
-        # 学习步长由代谢压力驱动（压力越大，学习越快）
-        step_size = 0.2 + pressure[idx] * 0.5
+        # 探索步长（模拟代谢压力驱动的探索）
+        step_size = 0.3
 
-        # 添加随机扰动（模拟分裂/变异）
-        perturbation = rng.normal(size=state.shape[1]) * 0.3
-
-        # 向低能耗状态移动（梯度下降）
-        new_state[i] = state[i] - step_size * gradient + perturbation
+        # 向随机方向移动（不是梯度下降）
+        new_state[i] = state[i] + step_size * exploration_direction
 
     return new_state
 
@@ -116,14 +110,11 @@ def run_experiment(
         # 初始化代谢预算
         budget_manager = MetabolismBudget(n_cells=n_cells, base_cost=base_cost)
 
-        # 初始化代谢压力管理器
-        pressure_manager = MetabolismPressure(n_cells=n_cells)
-
         # 初始化细胞状态（相同初始感受野 → 低分化度 = 0）
         base_state = rng.normal(size=d) * 0.5
 
         # 每个细胞添加不同的初始扰动（模拟分裂/变异）
-        perturbations = rng.normal(size=(n_cells, d)) * 0.2
+        perturbations = rng.normal(size=(n_cells, d)) * 0.5
         state = np.array([base_state + perturbations[i] for i in range(n_cells)])
 
         # 探针（用于计算活动量）
@@ -139,17 +130,14 @@ def run_experiment(
             # 执行代谢
             new_budgets, _ = budget_manager.step(activities)
 
-            # 计算每个细胞的代谢压力
-            pressure = pressure_manager.compute_pressure(new_budgets, activities)
-
             # 检查哪些细胞存活
             alive_mask = np.array([budget_manager.is_cell_alive(i) for i in range(n_cells)])
             alive_count = int(np.sum(alive_mask))
 
             if alive_count > 0:
-                # 关键：根据预算水平决定哪些细胞学习
+                # 关键：根据预算水平决定哪些细胞探索
                 if base_cost > 0:
-                    # 紧预算：只有活动量最低的细胞学习（其他冻结）
+                    # 紧预算：只有活动量最低的细胞探索（其他冻结）
                     alive_indices = [i for i in range(n_cells) if alive_mask[i]]
                     alive_activities = activities[alive_indices]
 
@@ -157,18 +145,16 @@ def run_experiment(
                     threshold = np.percentile(alive_activities, 100 - (base_cost * 100))
                     active_cells = [i for i, a in zip(alive_indices, alive_activities) if a <= threshold]
 
-                    # 如果没有细胞低于阈值，至少让最节能的一个学习
+                    # 如果没有细胞低于阈值，至少让最节能的一个探索
                     if not active_cells:
                         min_activity_idx = int(np.argmin(alive_activities))
                         active_cells = [alive_indices[min_activity_idx]]
 
-                    # 获取活跃细胞的代谢压力（按顺序对应）
-                    active_pressure = pressure[active_cells]
-
-                    state = _learn_step(state, probes, active_pressure, rng, cell_indices=active_cells)
+                    # 关键：只有活跃细胞探索，其他冻结
+                    state = _explore_step(state, probes, rng, cell_indices=active_cells)
                 else:
-                    # 无限预算：所有细胞都学习
-                    state = _learn_step(state, probes, pressure, rng)
+                    # 无限预算：所有细胞都探索（但向不同方向）
+                    state = _explore_step(state, probes, rng)
 
                 # 记录行为（选择存活细胞中活动量最低的）
                 alive_activities = activities[alive_mask]
