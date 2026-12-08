@@ -183,7 +183,7 @@ def run_lse_integration(seed: int = 42, d: int = D) -> dict:
                     coupled = np.add(coupled, w[j].copy())  # (d,) — 第 j 行的已学习参数
             norm_c = float(np.linalg.norm(coupled)) + 1e-12
             radial_damping = R * R - float(np.linalg.norm(p_gate[i]) ** 2)
-            dp[i] = (coupled / norm_c) * radial_damping
+            dp[i, :] = (coupled / norm_c) * radial_damping
 
         # 更新参数
         lse.gate.weight.data = w + dw.reshape(w.shape)
