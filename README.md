@@ -743,7 +743,7 @@ Ran 139 tests ... OK
 
 ### 13.3 许可与商标
 
-代码与文档统一 MIT，全仓单一许可。项目名称、图标与商标**不随代码授权**。
+全仓库单一 MIT，不按目录分层。项目名称、图标与商标**不随代码授权**。
 
 ---
 
@@ -852,7 +852,7 @@ Ran 139 tests ... OK
 | `30fc66e` | 新增英文 README 与 e4k 敏感度分析实验 |
 | `394b931` | 新增 E3/E4 实验、子代理模块与测试框架 |
 | `68a239c` | 补充研究文档索引中的设计稿与 ADR |
-| `c83c4f0` | 建立研究仓库占位：研究计划、边界与 MIT 单一许可 |
+| `c83c4f0` | 建立研究仓库占位：研究计划、边界与开源许可 |
 
 **研究结论（v4.3，本轮最重要）**
 
@@ -945,22 +945,17 @@ Ran 139 tests ... OK
 
 ## 十九、版权与许可
 
-Copyright © 2026 星玖工作室 Ntarstudio. Licensed under Apache-2.0 / MIT.
+Copyright © 2026 星玖工作室 Ntarstudio. Licensed under the MIT License.
 
-**按目录分层授权**：
+**全仓库单一 MIT，不按目录分层**：源码（`src/`、`experiments/`、`tests/`、`tools/`）、
+文档、设计稿与实验记录统一适用，不存在第二套许可。全文见 [LICENSE](./LICENSE)。
 
-| 范围 | 许可 |
-|---|---|
-| 代码（`src/`、`experiments/`、`tests/`、`tools/`） | **Apache-2.0** |
-| 文档与设计稿（`README*`、`docs/`、`DEVELOPMENT.md`） | **MIT** |
-
-全文见 [LICENSE](./LICENSE)；第三方组件见 [THIRD-PARTY.md](./THIRD-PARTY.md)。
-
-**项目名称、图标与商标不随代码授权。**
+MIT 只给代码权利：**项目名称、图标与商标不随代码授权**；NumPy 的 BSD-3-Clause 义务
+随其自身分发走，逐项见 [THIRD-PARTY.md](./THIRD-PARTY.md)。
 
 ---
 
-## 二十、NOTICE 合规声明
+## 二十、第三方组件与商标声明
 
 ### 20.1 第三方组件
 
@@ -968,7 +963,7 @@ Copyright © 2026 星玖工作室 Ntarstudio. Licensed under Apache-2.0 / MIT.
 |---|---|---|---|---|
 | **NumPy** | `>=2.0,<3` | **BSD-3-Clause** | 张量内存块、索引、逐元素运算、底层 BLAS | 否（由用户环境安装） |
 
-**运行时第三方依赖仅此一项。** 完整声明见 [NOTICE](./NOTICE)。
+**运行时第三方依赖仅此一项。** 完整声明见 [THIRD-PARTY.md](./THIRD-PARTY.md)。
 
 ### 20.2 无预训练权重声明
 
@@ -984,11 +979,11 @@ Copyright © 2026 星玖工作室 Ntarstudio. Licensed under Apache-2.0 / MIT.
 
 再分发本仓库或其衍生作品时须：
 
-1. 保留 `LICENSE`（MIT）与 `THIRD-PARTY.md`
-2. 保留 `THIRD-PARTY.md` 的第三方声明
-3. 若修改了代码，在修改文件中注明（Apache-2.0 §4(b)）
-4. 不得暗示原作者为衍生作品背书
-5. 若新增第三方依赖，须在 `NOTICE` 中逐项登记（组件、版本、许可、用途）
+1. 保留 `LICENSE`（MIT 全文）与 `THIRD-PARTY.md`
+2. 保留源文件中已有的版权与许可声明
+3. 不得暗示原作者为衍生作品背书
+4. 若分发 NumPy，保留其 BSD-3-Clause 版权声明与许可全文
+5. 若新增第三方依赖，须在 `THIRD-PARTY.md` 中逐项登记（组件、版本、许可、用途）
 
 ### 20.5 合规自检
 
@@ -1031,9 +1026,8 @@ AST 扫描 `src/` 下全部 `.py`，禁用集合：`torch`、`tensorflow`、`jax
 
 ## 相关文件
 
-- 许可：[`LICENSE`](./LICENSE) · 第三方组件：[`THIRD-PARTY.md`](./THIRD-PARTY.md)
 - 许可全文：[`LICENSE`](./LICENSE)
-- 第三方依赖与版权边界：[`NOTICE`](./NOTICE)
+- 第三方依赖与版权边界：[`THIRD-PARTY.md`](./THIRD-PARTY.md)
 - 参与方式与提交规范：[`CONTRIBUTING.md`](./CONTRIBUTING.md)
 - 漏洞上报渠道：[`SECURITY.md`](./SECURITY.md)
 - 社区行为规范：[`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)

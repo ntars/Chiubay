@@ -741,7 +741,7 @@ This is a **physical boundary, not an optimisation problem**. The project is pos
 
 ### 13.3 Licence and trademarks
 
-Code and documentation are MIT, single licence across the repo. Project names, icons and trademarks **are not licensed with the code**.
+The whole repository is MIT, with no per-directory layering. Project names, icons and trademarks **are not licensed with the code**.
 
 ---
 
@@ -850,7 +850,7 @@ In one sentence: **the blocker is that loop ③'s mechanism itself is not new.**
 | `30fc66e` | add English README and the e4k sensitivity experiment |
 | `394b931` | add E3/E4 experiments, sub-agent modules and test framework |
 | `68a239c` | add design docs and ADR to the research document index |
-| `c83c4f0` | create the research repository placeholder: research plan, boundaries, Apache-2.0 + MIT layered licence |
+| `c83c4f0` | create the research repository placeholder: research plan, boundaries and open-source licence |
 
 **Research conclusions (v4.3, the most important round)**
 
@@ -943,22 +943,19 @@ In one sentence: **the blocker is that loop ③'s mechanism itself is not new.**
 
 ## 19. Copyright and Licence
 
-Copyright © 2026 星玖工作室 Ntarstudio. Licensed under Apache-2.0 / MIT.
+Copyright © 2026 星玖工作室 Ntarstudio. Licensed under the MIT License.
 
-**Layered licensing by directory**:
+**A single MIT licence for the whole repository, with no per-directory layering**: source
+(`src/`, `experiments/`, `tests/`, `tools/`), docs, design notes and experiment records all
+fall under it, and there is no second licence. Full text in [LICENSE](./LICENSE).
 
-| Scope | Licence |
-|---|---|
-| Code (`src/`, `experiments/`, `tests/`, `tools/`) | **Apache-2.0** |
-| Documentation and design notes (`README*`, `docs/`, `DEVELOPMENT.md`) | **MIT** |
-
-The full text is in [LICENSE](./LICENSE); third-party components are listed in [THIRD-PARTY.md](./THIRD-PARTY.md).
-
-**Project names, icons and trademarks are not licensed with the code.**
+MIT grants rights to code only: **project names, icons and trademarks are not licensed with
+the code**; NumPy's BSD-3-Clause obligations travel with NumPy itself — see
+[THIRD-PARTY.md](./THIRD-PARTY.md).
 
 ---
 
-## 20. NOTICE Compliance
+## 20. Third-Party Components and Trademarks
 
 ### 20.1 Third-party components
 
@@ -966,7 +963,7 @@ The full text is in [LICENSE](./LICENSE); third-party components are listed in [
 |---|---|---|---|---|
 | **NumPy** | `>=2.0,<3` | **BSD-3-Clause** | tensor memory blocks, indexing, element-wise ops, underlying BLAS | No (installed in the user's environment) |
 
-**This is the only third-party runtime dependency.** Full statement in [NOTICE](./NOTICE).
+**This is the only third-party runtime dependency.** Full statement in [THIRD-PARTY.md](./THIRD-PARTY.md).
 
 ### 20.2 No-pretrained-weights statement
 
@@ -982,11 +979,11 @@ This repository **does not distribute, load or reference any pretrained model we
 
 Redistributing this repository or a derivative work requires:
 
-1. Retaining `LICENSE` (MIT) and `THIRD-PARTY.md`
-2. Retaining the third-party notice in `THIRD-PARTY.md`
-3. Noting modifications in changed files (Apache-2.0 §4(b))
-4. Not implying the original author endorses the derivative
-5. Registering any new third-party dependency in `NOTICE` (component, version, licence, purpose)
+1. Retaining `LICENSE` (full MIT text) and `THIRD-PARTY.md`
+2. Retaining the existing copyright and licence notices in source files
+3. Not implying the original author endorses the derivative
+4. Retaining NumPy's BSD-3-Clause notice and licence text when NumPy is distributed
+5. Registering any new third-party dependency in `THIRD-PARTY.md` (component, version, licence, purpose)
 
 ### 20.5 Compliance self-check
 
@@ -1029,9 +1026,8 @@ AST-scans every `.py` under `src/` against the banned set: `torch`, `tensorflow`
 
 ## Related Files
 
-- Licensing: [`LICENSE`](./LICENSE) · Third-party components: [`THIRD-PARTY.md`](./THIRD-PARTY.md)
 - Licence full text: [`LICENSE`](./LICENSE)
-- Third-party dependencies and copyright boundaries: [`NOTICE`](./NOTICE)
+- Third-party dependencies and copyright boundaries: [`THIRD-PARTY.md`](./THIRD-PARTY.md)
 - How to contribute: [`CONTRIBUTING.md`](./CONTRIBUTING.md)
 - Vulnerability reporting: [`SECURITY.md`](./SECURITY.md)
 - Community code of conduct: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
