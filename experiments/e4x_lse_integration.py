@@ -172,7 +172,7 @@ def run_lse_integration(seed: int = 42, d: int = D) -> dict:
 
         # LMS 学习（w 的更新）
         err = batch_y - out  # (64, d)
-        dw = eta * (err[:, None] * batch_x[None, :]) / max(float(np.sum(batch_x ** 2)), 1e-6)
+        dw = eta * np.mean(err[:, :, None] * batch_x[:, None, :], axis=0)
 
         # p 的非对称耦合旋转（依赖 w，携带环境信息）
         dp = np.zeros((lse.gate.n_experts, d))  # Gate has n_experts experts, each with dim=d
@@ -186,7 +186,10 @@ def run_lse_integration(seed: int = 42, d: int = D) -> dict:
             dp[i, :] = (coupled / norm_c) * radial_damping
 
         # 更新参数
-        lse.gate.weight.data = w + dw.reshape(w.shape)
+        # Project dw from (d, d) to (n_experts, d)
+        proj = np.random.default_rng(seed + t).standard_normal((d, lse.gate.n_experts))
+        dw_gate = proj.T @ dw / np.sqrt(d)
+        lse.gate.weight.data = w + dw_gate
         p_gate = p_gate + kappa * dp
 
         # 记录 MSE（仅 w 的预测误差）
